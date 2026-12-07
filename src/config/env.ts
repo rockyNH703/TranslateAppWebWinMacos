@@ -19,8 +19,14 @@ const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
  * The session token and microphone audio travel to this URL, so a release build accepts plain http only for a
  * gateway on this machine; anything else fails closed (live mode then reports the service as unavailable).
  */
-export function parseBaseUrl(value: string | undefined, release: boolean = import.meta.env.PROD): string | null {
-  const trimmed = value?.trim();
+export function parseBaseUrl(
+  value: string | undefined,
+  release: boolean = import.meta.env.PROD,
+  pageOrigin: string | undefined = typeof window === "undefined" ? undefined : window.location.origin,
+): string | null {
+  let trimmed = value?.trim();
+  // "same-origin": the web app is served by the gateway's own host (e.g. a tunnel whose name changes), so call it there.
+  if (trimmed === "same-origin") trimmed = pageOrigin;
   if (!trimmed) return null;
   try {
     const url = new URL(trimmed);

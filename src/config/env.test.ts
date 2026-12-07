@@ -20,6 +20,17 @@ describe("parseBaseUrl", () => {
   });
 });
 
+describe("parseBaseUrl same-origin", () => {
+  it("uses the page's own origin, still under the release TLS rule", () => {
+    expect(parseBaseUrl("same-origin", true, "https://abc-def.trycloudflare.com")).toBe("https://abc-def.trycloudflare.com");
+    expect(parseBaseUrl("same-origin", true, "http://localhost:4173")).toBe("http://localhost:4173");
+    // The desktop app's own origin is not a gateway: refused, so desktop builds need an explicit URL.
+    expect(parseBaseUrl("same-origin", true, "http://tauri.localhost")).toBeNull();
+    expect(parseBaseUrl("same-origin", true, "tauri://localhost")).toBeNull();
+    expect(parseBaseUrl("same-origin", true, "")).toBeNull(); // no page origin (no window)
+  });
+});
+
 describe("parseApiMode", () => {
   it("is mock unless live is asked for", () => {
     expect(parseApiMode(" LIVE ")).toBe("live");
