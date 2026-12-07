@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import workletUrl from "@/features/voice/pcm16-worklet.ts?worker&url";
 import { isRecordingSupported, mapMediaError, type RecorderError } from "@/features/voice/useRecorder";
 import type { Gateway } from "@/services/gateway/gateway";
+import { MAX_INPUT_CHARS } from "@/services/translation/types";
 
 export type LiveAsrStatus = "idle" | "connecting" | "listening" | "finishing" | "error";
 export type LiveAsrError = RecorderError | "busy" | "network" | "unauthorized";
@@ -26,8 +27,12 @@ export function reduceAsrMessage(state: LiveAsrState, message: { type?: unknown;
       return { ...state, status: state.status === "connecting" ? "listening" : state.status };
     case "partial":
       return typeof message.text === "string" ? { ...state, partial: message.text } : state;
-    case "final":
-      return typeof message.text === "string" && message.text ? { ...state, finals: [...state.finals, message.text], partial: "" } : state;
+    case "final": {
+      if (typeof message.text !== "string" || !message.text) return state;
+      // Bounded like typed input: longer text could not be translated and would only grow memory and history.
+      if (state.finals.join(" ").length + message.text.length > MAX_INPUT_CHARS) return { ...state, partial: "" };
+      return { ...state, finals: [...state.finals, message.text], partial: "" };
+    }
     case "error":
       if (message.code === "busy") return { ...state, status: "error", error: "busy" };
       if (message.code === "unauthorized") return { ...state, status: "error", error: "unauthorized" };
@@ -54,6 +59,7 @@ export function useRealtimeAsr({ gateway, language, onLevel, onDone }: Options) 
   const [state, setState] = useState<LiveAsrState>(IDLE);
   const stateRef = useRef(state);
   const callbacks = useRef({ onLevel, onDone });
+  const starting = useRef(false);
   const parts = useRef<{ socket?: WebSocket; stream?: MediaStream; context?: AudioContext; finishTimer?: ReturnType<typeof setTimeout> }>({});
   useEffect(() => {
     callbacks.current = { onLevel, onDone };
@@ -101,17 +107,22 @@ export function useRealtimeAsr({ gateway, language, onLevel, onDone }: Options) 
   );
 
   const start = useCallback(async () => {
+    // One session at a time: a second start would orphan the first microphone stream and socket.
+    if (starting.current || parts.current.stream || parts.current.socket) return;
     if (!isRecordingSupported() || typeof AudioWorkletNode === "undefined") {
       update(() => ({ ...IDLE, status: "error", error: "unsupported" }));
       return;
     }
     update(() => ({ ...IDLE, status: "connecting" }));
     let stream: MediaStream;
+    starting.current = true;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
     } catch (error) {
       update(() => ({ ...IDLE, status: "error", error: mapMediaError(error) }));
       return;
+    } finally {
+      starting.current = false;
     }
     parts.current.stream = stream;
 

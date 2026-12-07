@@ -2,7 +2,7 @@ export type ApiMode = "mock" | "live";
 
 export interface AppEnv {
   apiMode: ApiMode;
-  /** Validated http(s) base URL without a trailing slash, or null when unset or invalid. */
+  /** Validated base URL without a trailing slash, or null when unset, invalid, or cleartext in a release build. */
   apiBaseUrl: string | null;
 }
 
@@ -13,12 +13,19 @@ export function parseApiMode(value: string | undefined): ApiMode {
   return value?.trim().toLowerCase() === "live" ? "live" : "mock";
 }
 
-export function parseBaseUrl(value: string | undefined): string | null {
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * The session token and microphone audio travel to this URL, so a release build accepts plain http only for a
+ * gateway on this machine; anything else fails closed (live mode then reports the service as unavailable).
+ */
+export function parseBaseUrl(value: string | undefined, release: boolean = import.meta.env.PROD): string | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
   try {
     const url = new URL(trimmed);
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (release && url.protocol === "http:" && !LOOPBACK.has(url.hostname)) return null;
     return url.toString().replace(/\/+$/, "");
   } catch {
     return null;

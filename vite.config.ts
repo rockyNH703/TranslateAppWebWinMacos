@@ -20,6 +20,11 @@ export default defineConfig({
     host: tauriDevHost || false,
     hmr: tauriDevHost ? { protocol: "ws", host: tauriDevHost, port: 1421 } : undefined,
     watch: { ignored: ["**/src-tauri/**"] },
+    fs: {
+      // Vite's defaults, plus *.txt: the dev server would otherwise serve local credential notes kept in the
+      // project folder (e.g. ollalink_apis.txt) to anyone who can reach it (LAN under --host or TAURI_DEV_HOST).
+      deny: [".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}", ".npmrc", ".yarnrc.yml", "**/.git/**", "*.txt"],
+    },
   },
   envPrefix: ["VITE_", "TAURI_ENV_"],
   build: {
