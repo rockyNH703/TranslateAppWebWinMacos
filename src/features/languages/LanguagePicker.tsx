@@ -12,6 +12,7 @@ import {
   searchLanguages,
 } from "@/features/languages/languages";
 import { useSettingsStore } from "@/features/settings/settingsStore";
+import { useSupportedLanguages } from "@/features/languages/useSupportedLanguages";
 import { cn } from "@/lib/utils";
 import { AUTO_DETECT } from "@/services/translation/types";
 
@@ -47,7 +48,7 @@ function Option({ language, selected, onPick }: { language: Language; selected: 
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{language.name}</span>
         {language.nativeName !== language.name && (
-          <span lang={language.code} className="block truncate text-xs text-muted-foreground">
+          <span lang={language.code} className={cn("block truncate text-xs", selected ? "text-foreground/80" : "text-muted-foreground")}>
             {language.nativeName}
           </span>
         )}
@@ -58,11 +59,14 @@ function Option({ language, selected, onPick }: { language: Language; selected: 
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const id = useId();
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="px-1 text-[0.6875rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{title}</h3>
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-2">
+      <h3 id={id} className="px-1 text-[0.6875rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+        {title}
+      </h3>
       <div className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">{children}</div>
-    </section>
+    </div>
   );
 }
 
@@ -94,9 +98,12 @@ export function LanguagePicker({
   const [query, setQuery] = useState("");
   const recentCodes = useSettingsStore((s) => s.recentLanguages);
   const searchId = useId();
-  const results = useMemo(() => searchLanguages(query), [query]);
-  const recent = recentCodes.map(getLanguage).filter((l): l is Language => Boolean(l));
-  const popular = POPULAR_CODES.map(getLanguage).filter((l): l is Language => Boolean(l));
+  const supported = useSupportedLanguages();
+  const available = useMemo(() => (supported ? LANGUAGES.filter((l) => supported.has(l.code)) : LANGUAGES), [supported]);
+  const isAvailable = (l: Language | undefined): l is Language => Boolean(l) && (!supported || supported.has(l!.code));
+  const results = useMemo(() => searchLanguages(query, available), [query, available]);
+  const recent = recentCodes.map(getLanguage).filter(isAvailable);
+  const popular = POPULAR_CODES.map(getLanguage).filter(isAvailable);
 
   const pick = (code: string) => {
     onSelect(code);
@@ -156,55 +163,55 @@ export function LanguagePicker({
               spellCheck={false}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search ${LANGUAGES.length} languages`}
+              placeholder={`Search ${available.length} languages`}
               className="h-12 w-full rounded-full border border-border bg-card pr-4 pl-11 text-[0.9375rem] outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/40"
             />
           </label>
         </div>
 
-        <div
-          role="listbox"
-          aria-label={side === "source" ? "Source language" : "Target language"}
-          onKeyDown={onListKeyDown}
-          className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 pb-5"
-        >
-          {query.trim() ? (
-            results.length > 0 ? (
+        {query.trim() && results.length === 0 ? (
+          <p role="status" className="flex-1 px-5 py-10 text-center text-sm text-muted-foreground">
+            No languages match “{query.trim()}”.
+          </p>
+        ) : (
+          <div
+            role="listbox"
+            aria-label={side === "source" ? "Source language" : "Target language"}
+            onKeyDown={onListKeyDown}
+            className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 pb-5"
+          >
+            {query.trim() ? (
               <Section title={`${results.length} ${results.length === 1 ? "match" : "matches"}`}>{renderOptions(results)}</Section>
             ) : (
-              <p role="status" className="py-10 text-center text-sm text-muted-foreground">
-                No languages match “{query.trim()}”.
-              </p>
-            )
-          ) : (
-            <>
-              {allowAuto && (
-                <Section title="Automatic">
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={value === AUTO_DETECT}
-                    data-option=""
-                    onClick={() => pick(AUTO_DETECT)}
-                    className={cn(
-                      "flex min-h-14 w-full items-center gap-3 px-4 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                      value === AUTO_DETECT && "bg-brand-soft hover:bg-brand-soft",
-                    )}
-                  >
-                    <span className="flex h-6 min-w-8 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                      <SparklesIcon aria-hidden="true" className="size-3.5" />
-                    </span>
-                    <span className="flex-1 font-medium">Detect language</span>
-                    {value === AUTO_DETECT && <CheckIcon aria-hidden="true" className="size-4 text-brand-strong" />}
-                  </button>
-                </Section>
-              )}
-              {recent.length > 0 && <Section title="Recent">{renderOptions(recent)}</Section>}
-              <Section title="Popular">{renderOptions(popular)}</Section>
-              <Section title="All languages">{renderOptions(LANGUAGES)}</Section>
-            </>
-          )}
-        </div>
+              <>
+                {allowAuto && (
+                  <Section title="Automatic">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={value === AUTO_DETECT}
+                      data-option=""
+                      onClick={() => pick(AUTO_DETECT)}
+                      className={cn(
+                        "flex min-h-14 w-full items-center gap-3 px-4 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                        value === AUTO_DETECT && "bg-brand-soft hover:bg-brand-soft",
+                      )}
+                    >
+                      <span className="flex h-6 min-w-8 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                        <SparklesIcon aria-hidden="true" className="size-3.5" />
+                      </span>
+                      <span className="flex-1 font-medium">Detect language</span>
+                      {value === AUTO_DETECT && <CheckIcon aria-hidden="true" className="size-4 text-brand-strong" />}
+                    </button>
+                  </Section>
+                )}
+                {recent.length > 0 && <Section title="Recent">{renderOptions(recent)}</Section>}
+                <Section title="Popular">{renderOptions(popular)}</Section>
+                <Section title="All languages">{renderOptions(available)}</Section>
+              </>
+            )}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

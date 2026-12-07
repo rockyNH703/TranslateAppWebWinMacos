@@ -32,3 +32,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# local API notes (may contain credentials) - never commit
+ollalink_apis.txt

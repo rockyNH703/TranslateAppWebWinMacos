@@ -11,9 +11,9 @@ import { createMockTranslationService } from "@/services/translation/mockTransla
 
 export function testServices(overrides: Partial<AppServices> = {}): AppServices {
   return {
-    translation: createMockTranslationService({ latencyMs: 0 }),
-    speechToText: unavailableSpeechService,
-    ...overrides,
+    translation: overrides.translation ?? createMockTranslationService({ latencyMs: 0 }),
+    speechToText: overrides.speechToText ?? unavailableSpeechService,
+    gateway: overrides.gateway ?? null,
   };
 }
 

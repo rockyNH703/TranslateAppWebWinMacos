@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { env } from "@/config/env";
+import { createGateway, type Gateway } from "@/services/gateway/gateway";
 import { createSpeechToTextService, type SpeechToTextService } from "@/services/speech/speechToText";
 import { createTranslationService } from "@/services/translation";
 import type { TranslationService } from "@/services/translation/types";
@@ -9,12 +10,16 @@ import type { TranslationService } from "@/services/translation/types";
 export interface AppServices {
   translation: TranslationService;
   speechToText: SpeechToTextService;
+  /** The TranslateApp gateway in live mode (realtime ASR, gateway voices); null in demo mode. */
+  gateway: Gateway | null;
 }
 
 export function createDefaultServices(): AppServices {
+  const gateway = env.apiMode === "live" && env.apiBaseUrl ? createGateway(env.apiBaseUrl) : null;
   return {
-    translation: createTranslationService(env),
+    translation: createTranslationService(env, gateway),
     speechToText: createSpeechToTextService(env.apiMode),
+    gateway,
   };
 }
 

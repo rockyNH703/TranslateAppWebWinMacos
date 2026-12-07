@@ -1,25 +1,36 @@
 import { AppError } from "@/services/errors";
-import type { HttpClient } from "@/services/http/httpClient";
-import type { TranslateRequest, TranslateResult, TranslationService } from "@/services/translation/types";
+import { fromApiCode, type Gateway, gatewayError, toApiCode } from "@/services/gateway/gateway";
+import { AUTO_DETECT, type TranslateRequest, type TranslateResult, type TranslationService } from "@/services/translation/types";
 
 /**
- * Adapter for the real backend.
- *
- * The backend exists but its API documentation has not been provided yet, so the endpoint, request body and
- * response shape are deliberately NOT guessed here. Until docs/API-INTEGRATION.md is completed this adapter fails
- * with a clear "unavailable" error, which the UI shows as "The translation service isn't connected yet."
- *
- * To connect it: implement `translate` with `client.request({ path, body, signal }, parseResponse)`, where
- * `parseResponse` validates the documented JSON into a TranslateResult.
+ * Real translation through the TranslateApp gateway (Tencent Hy-MT3 on OllaLink). The provider does not report a
+ * detected language, so auto-detected results keep "auto" as their source.
  */
-export function createLiveTranslationService(client: HttpClient | null): TranslationService {
+export function createLiveTranslationService(gateway: Gateway | null): TranslationService {
   return {
     kind: "live",
-    async translate(_request: TranslateRequest): Promise<TranslateResult> {
-      if (!client) {
-        throw new AppError("unavailable", "VITE_API_BASE_URL is not set, so there is no backend to call.");
-      }
-      throw new AppError("unavailable", "The live translation mapping is waiting for the API documentation.");
+    async translate(request: TranslateRequest): Promise<TranslateResult> {
+      if (!gateway) throw new AppError("unavailable", "VITE_API_BASE_URL is not set, so there is no gateway to call.");
+      const body = {
+        text: request.text,
+        target: toApiCode(request.target),
+        ...(request.source !== AUTO_DETECT ? { source: toApiCode(request.source) } : {}),
+      };
+      const response = await gateway.fetch("/v1/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: request.signal,
+      });
+      if (!response.ok) throw await gatewayError(response);
+      const data = (await response.json()) as { translation?: unknown; source?: unknown };
+      if (typeof data.translation !== "string") throw new AppError("invalid-response", "The gateway sent an unexpected answer.");
+      return {
+        text: data.translation,
+        source: typeof data.source === "string" ? fromApiCode(data.source) : request.source,
+        target: request.target,
+        detected: false,
+      };
     },
   };
 }

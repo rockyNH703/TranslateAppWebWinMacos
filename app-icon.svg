@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Source for `npm run tauri icon app-icon.svg`: generates every Windows and macOS icon size. -->
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="#15171a"/>
+  <path d="M256 448V256h192" fill="none" stroke="#ef4a23" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M352 400l160 320 160-320" fill="none" stroke="#f7f4ee" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

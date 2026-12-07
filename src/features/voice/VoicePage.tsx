@@ -12,6 +12,7 @@ import { languageName } from "@/features/languages/languages";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { copyTranslation } from "@/features/translate/copyTranslation";
 import { LanguageBar } from "@/features/translate/LanguageBar";
+import { LiveVoice } from "@/features/voice/LiveVoice";
 import { type RecorderError, useRecorder } from "@/features/voice/useRecorder";
 import { useSpeechVoices } from "@/hooks/useSpeechVoices";
 import { cn } from "@/lib/utils";
@@ -56,7 +57,7 @@ function useLevelBars() {
   return { barsRef, onLevel };
 }
 
-export default function VoicePage() {
+function RecordedVoice() {
   const { translation, speechToText } = useServices();
   const { source, target, saveHistory, rate, swapLanguages } = useSettingsStore(
     useShallow((s) => ({ source: s.sourceLanguage, target: s.targetLanguage, saveHistory: s.saveHistory, rate: s.speechRate, swapLanguages: s.swapLanguages })),
@@ -251,3 +252,8 @@ export default function VoicePage() {
   );
 }
 
+/** Live mode streams speech to the gateway as you talk; demo mode records locally and shows a labelled sample. */
+export default function VoicePage() {
+  const { gateway } = useServices();
+  return gateway ? <LiveVoice gateway={gateway} /> : <RecordedVoice />;
+}

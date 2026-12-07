@@ -9,12 +9,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isRtl, languageName } from "@/features/languages/languages";
 import { useIsSaved, useSavedStore } from "@/features/saved/savedStore";
-import { useSettingsStore } from "@/features/settings/settingsStore";
-import { useSpeechVoices } from "@/hooks/useSpeechVoices";
+import { useSpeak } from "@/hooks/useSpeak";
 import { cn } from "@/lib/utils";
 import { modifierLabel } from "@/platform/platform";
 import { userMessageFor } from "@/services/errors";
-import { findVoice, speak } from "@/services/speech/textToSpeech";
 import type { TranslateResult } from "@/services/translation/types";
 
 interface TranslationCardProps {
@@ -41,12 +39,11 @@ function Action({ label, onClick, disabled, pressed, children }: { label: string
 }
 
 export function TranslationCard({ target, sourceText, result, isLoading, isStale, error, onRetry }: TranslationCardProps) {
-  const voices = useSpeechVoices();
-  const speechRate = useSettingsStore((s) => s.speechRate);
+  const speaker = useSpeak();
   const toggleSaved = useSavedStore((s) => s.toggle);
   const phrase = result ? { sourceText, translatedText: result.text, source: result.source, target: result.target } : null;
   const saved = useIsSaved(phrase);
-  const voice = findVoice(voices, target);
+  const canListen = speaker.canSpeak(target);
 
   let body: React.ReactNode;
   if (error) {
@@ -103,9 +100,9 @@ export function TranslationCard({ target, sourceText, result, isLoading, isStale
         result && !error ? (
           <>
             <Action
-              label={voice ? "Listen" : "No voice installed for this language"}
-              disabled={!voice}
-              onClick={() => speak(result.text, result.target, { voice, rate: speechRate })}
+              label={canListen ? "Listen" : "No voice installed for this language"}
+              disabled={!canListen}
+              onClick={() => void speaker.speak(result.text, result.target)}
             >
               <Volume2Icon aria-hidden="true" />
             </Action>

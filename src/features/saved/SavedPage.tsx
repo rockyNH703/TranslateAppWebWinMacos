@@ -9,23 +9,20 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { languageName } from "@/features/languages/languages";
 import { type SavedPhrase, useSavedStore } from "@/features/saved/savedStore";
-import { useSettingsStore } from "@/features/settings/settingsStore";
 import { copyTranslation } from "@/features/translate/copyTranslation";
-import { useSpeechVoices } from "@/hooks/useSpeechVoices";
-import { findVoice, speak } from "@/services/speech/textToSpeech";
+import { useSpeak } from "@/hooks/useSpeak";
 
 function PhraseRow({ phrase }: { phrase: SavedPhrase }) {
   const remove = useSavedStore((s) => s.remove);
-  const rate = useSettingsStore((s) => s.speechRate);
-  const voices = useSpeechVoices();
-  const voice = findVoice(voices, phrase.target);
+  const speaker = useSpeak();
+  const canListen = speaker.canSpeak(phrase.target);
   return (
     <li className="flex items-center gap-3 px-4 py-3 md:px-5">
       <Button
         size="icon"
-        aria-label={voice ? `Listen to “${phrase.translatedText}”` : "No voice installed for this language"}
-        disabled={!voice}
-        onClick={() => speak(phrase.translatedText, phrase.target, { voice, rate })}
+        aria-label={canListen ? `Listen to “${phrase.translatedText}”` : "No voice installed for this language"}
+        disabled={!canListen}
+        onClick={() => void speaker.speak(phrase.translatedText, phrase.target)}
       >
         <PlayIcon aria-hidden="true" className="fill-current" />
       </Button>

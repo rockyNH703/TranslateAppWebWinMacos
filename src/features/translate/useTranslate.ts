@@ -1,8 +1,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useServices } from "@/app/services";
-import { useHistoryStore } from "@/features/history/historyStore";
+import { type NewHistoryEntry, useHistoryStore } from "@/features/history/historyStore";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { useTranslatorStore } from "@/features/translate/translatorStore";
 import { toAppError } from "@/services/errors";
@@ -43,19 +43,31 @@ export function useTranslate(): TranslateView {
 
   const settled = query.isSuccess && !query.isPlaceholderData ? query.data : undefined;
 
+  // A translation the user has seen is recorded once the text rests, or right away when they leave the screen.
+  const pending = useRef<NewHistoryEntry | null>(null);
   useEffect(() => {
     if (!settled || !saveHistory) return;
+    const entry: NewHistoryEntry = {
+      kind: "text",
+      sourceText: requestText,
+      translatedText: settled.text,
+      source: settled.source,
+      target: settled.target,
+    };
+    pending.current = entry;
     const timer = setTimeout(() => {
-      addHistory({
-        kind: "text",
-        sourceText: requestText,
-        translatedText: settled.text,
-        source: settled.source,
-        target: settled.target,
-      });
+      addHistory(entry);
+      pending.current = null;
     }, HISTORY_SETTLE_MS);
     return () => clearTimeout(timer);
   }, [settled, saveHistory, addHistory, requestText]);
+  useEffect(
+    () => () => {
+      if (pending.current) addHistory(pending.current);
+      pending.current = null;
+    },
+    [addHistory],
+  );
 
   const hasRequest = requestText.length > 0;
   return {
