@@ -71,7 +71,9 @@ export async function gatewayError(response: Response): Promise<AppError> {
   } catch {
     // not JSON: keep the status message
   }
-  return new AppError(KIND_BY_CODE[code] ?? (response.status >= 500 ? "server" : "unknown"), message, { status: response.status });
+  // Own keys only: a server code such as "constructor" must not resolve to an Object.prototype member.
+  const known = Object.hasOwn(KIND_BY_CODE, code) ? KIND_BY_CODE[code] : undefined;
+  return new AppError(known ?? (response.status >= 500 ? "server" : "unknown"), message, { status: response.status });
 }
 
 const SESSION_TIMEOUT_MS = 10_000; // a hung session request must not keep the microphone open

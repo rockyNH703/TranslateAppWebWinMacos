@@ -34,6 +34,9 @@ describe("gateway client", () => {
   it("turns gateway errors into app errors", async () => {
     expect(await gatewayError(json({ error: { code: "busy", message: "full" } }, 503))).toMatchObject({ kind: "rate-limited", message: "full" });
     expect(await gatewayError(new Response("oops", { status: 502 }))).toMatchObject({ kind: "server" });
+    // Prototype names from the server are unknown codes, not Object members.
+    expect(await gatewayError(json({ error: { code: "constructor" } }, 400))).toMatchObject({ kind: "unknown" });
+    expect(await gatewayError(json({ error: { code: "__proto__" } }, 503))).toMatchObject({ kind: "server" });
   });
 
   it("bounds the session request and reports a hung gateway as a timeout (SEC-CB1-004)", async () => {
