@@ -1,0 +1,37 @@
+/// <reference types="vitest/config" />
+import path from "node:path";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+import pkg from "./package.json" with { type: "json" };
+
+// Set by `tauri dev` when developing on a remote device; unset for web and desktop dev on this machine.
+const tauriDevHost = process.env.TAURI_DEV_HOST;
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
+  // Keep Rust errors visible when running under `tauri dev`.
+  clearScreen: false,
+  server: {
+    port: 5173,
+    strictPort: true,
+    host: tauriDevHost || false,
+    hmr: tauriDevHost ? { protocol: "ws", host: tauriDevHost, port: 1421 } : undefined,
+    watch: { ignored: ["**/src-tauri/**"] },
+  },
+  envPrefix: ["VITE_", "TAURI_ENV_"],
+  build: {
+    // Tailwind v4 needs Safari 16.4+ (macOS 13 WKWebView); WebView2 is evergreen Chromium.
+    target: ["es2022", "chrome111", "safari16.4", "firefox128", "edge111"],
+    sourcemap: false,
+  },
+  test: {
+    environment: "jsdom",
+    setupFiles: ["./src/test/setup.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
+    css: false,
+    restoreMocks: true,
+  },
+});

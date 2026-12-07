@@ -1,0 +1,46 @@
+import type { ReactNode } from "react";
+import { WifiOffIcon } from "lucide-react";
+import { BrandMark } from "@/components/BrandMark";
+import { DemoNotice } from "@/components/DemoNotice";
+import { Sidebar } from "@/components/Sidebar";
+import { TabBar } from "@/components/TabBar";
+import { useGlobalShortcuts } from "@/features/shortcuts/useGlobalShortcuts";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+
+export function AppShell({ children }: { children: ReactNode }) {
+  useGlobalShortcuts();
+  const isTablet = useMediaQuery("(min-width: 768px)");
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const online = useOnlineStatus();
+
+  return (
+    <div className="flex min-h-dvh">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-full bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Skip to content
+      </a>
+      {isTablet && <Sidebar compact={!isDesktop} />}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {!isTablet && (
+          <header className="flex items-center justify-between px-5 pt-4">
+            <BrandMark />
+            <DemoNotice />
+          </header>
+        )}
+        {!online && (
+          <p role="status" className="mx-5 mt-4 flex items-center gap-2 rounded-full bg-muted px-4 py-2 text-sm md:mx-8">
+            <WifiOffIcon aria-hidden="true" className="size-4" />
+            You're offline. History and saved phrases still work; new translations need a connection.
+          </p>
+        )}
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1120px] flex-1 px-5 pt-5 pb-28 outline-none md:px-8 md:pt-8 md:pb-10">
+          {children}
+        </main>
+      </div>
+      {!isTablet && <TabBar />}
+    </div>
+  );
+}
