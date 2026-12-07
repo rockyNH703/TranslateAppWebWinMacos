@@ -133,7 +133,14 @@ export function useRealtimeAsr({ gateway, language, onLevel, onDone }: Options) 
       return fail("network");
     }
     const query = language ? `?language=${encodeURIComponent(language)}` : "";
-    const socket = new WebSocket(gateway.wsUrl(`/v1/asr/realtime${query}`), ["verba.v1", `bearer.${token}`]);
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(gateway.wsUrl(`/v1/asr/realtime${query}`), ["verba.v1", `bearer.${token}`]);
+    } catch (error) {
+      // e.g. a CSP refusal or a bad URL: release the microphone instead of leaving it open.
+      console.error("Live speech connection could not start", error);
+      return fail("network");
+    }
     socket.binaryType = "arraybuffer";
     parts.current.socket = socket;
     const queue: ArrayBuffer[] = [];

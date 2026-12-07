@@ -35,6 +35,19 @@ describe("gateway client", () => {
     expect(await gatewayError(json({ error: { code: "busy", message: "full" } }, 503))).toMatchObject({ kind: "rate-limited", message: "full" });
     expect(await gatewayError(new Response("oops", { status: 502 }))).toMatchObject({ kind: "server" });
   });
+
+  it("bounds the session request and reports a hung gateway as a timeout (SEC-CB1-004)", async () => {
+    const fetchImpl = vi.fn((_url: string, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return Promise.reject(new DOMException("The operation timed out.", "TimeoutError"));
+    }) as unknown as typeof fetch;
+    await expect(createGateway("http://gw.test", fetchImpl).token()).rejects.toMatchObject({ kind: "timeout" });
+  });
+
+  it("reports a non-JSON session answer as an invalid response", async () => {
+    const fetchImpl = vi.fn(async () => new Response("<html>", { status: 201 })) as unknown as typeof fetch;
+    await expect(createGateway("http://gw.test", fetchImpl).token()).rejects.toMatchObject({ kind: "invalid-response" });
+  });
 });
 
 describe("live translation adapter", () => {

@@ -74,6 +74,8 @@ export async function gatewayError(response: Response): Promise<AppError> {
   return new AppError(KIND_BY_CODE[code] ?? (response.status >= 500 ? "server" : "unknown"), message, { status: response.status });
 }
 
+const SESSION_TIMEOUT_MS = 10_000; // a hung session request must not keep the microphone open
+
 export function createGateway(baseUrl: string, fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis), now = () => Date.now()): Gateway {
   const base = baseUrl.replace(/\/+$/, "");
   let cached: { token: string; expiresAt: number } | null = null;
@@ -86,12 +88,21 @@ export function createGateway(baseUrl: string, fetchImpl: typeof fetch = globalT
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ client_id: clientId(), platform: gatewayPlatform(), app_version: APP_VERSION }),
+        signal: AbortSignal.timeout(SESSION_TIMEOUT_MS),
       });
     } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "TimeoutError") {
+        throw new AppError("timeout", "The translation service took too long to answer.", { cause });
+      }
       throw new AppError("network", "Can't reach the translation service.", { cause });
     }
     if (!response.ok) throw await gatewayError(response);
-    const body = (await response.json()) as { token?: unknown; expires_in?: unknown };
+    let body: { token?: unknown; expires_in?: unknown };
+    try {
+      body = (await response.json()) as typeof body;
+    } catch (cause) {
+      throw new AppError("invalid-response", "The gateway sent an unexpected session.", { cause });
+    }
     if (typeof body.token !== "string" || typeof body.expires_in !== "number") {
       throw new AppError("invalid-response", "The gateway sent an unexpected session.");
     }
