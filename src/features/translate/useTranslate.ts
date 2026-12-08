@@ -11,9 +11,9 @@ import type { TranslateResult } from "@/services/translation/types";
 /** A translation counts as "kept" (and goes to history) once the text has rested this long. */
 export const HISTORY_SETTLE_MS = 1500;
 
-// A timed-out request is not retried automatically (it already waited 15 s and may still be billed upstream); the
-// provider's brief "busy" is retried once inside the translation service, for every screen.
-const RETRYABLE = new Set(["network", "server"]);
+// Only a dropped connection is retried here: provider failures (502/503) are retried once inside the translation
+// service for every screen, and a timed-out request is not retried (it already waited 15 s and may still be billed).
+const RETRYABLE = new Set(["network"]);
 const OFFLINE = new AppError("network", "You're offline.");
 
 export interface TranslateView {

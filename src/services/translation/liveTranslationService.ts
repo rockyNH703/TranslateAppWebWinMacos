@@ -42,9 +42,10 @@ export function createLiveTranslationService(gateway: Gateway | null): Translati
           TRANSLATE_TIMEOUT_MS,
         );
       let response = await send();
-      if (response.status === 503) {
-        // The provider is briefly busy (a few % of calls in production): one more try after a short pause.
-        const retryAfter = Number(response.headers.get("retry-after")) || 1;
+      if (response.status === 502 || response.status === 503) {
+        // The provider is briefly busy or fails a call (2-5 % of production calls, 2026-12-08): one more try after a
+        // short pause, for every screen. Timeouts (504) are not retried: they already waited.
+        const retryAfter = Number(response.headers.get("retry-after")) || (response.status === 503 ? 1 : 0.3);
         await pause(Math.min(retryAfter * 1000, MAX_BUSY_WAIT_MS), request.signal);
         response = await send();
       }
