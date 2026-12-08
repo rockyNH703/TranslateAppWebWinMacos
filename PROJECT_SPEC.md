@@ -1,0 +1,80 @@
+# PROJECT_SPEC.md — Verba translation app (one product, five platforms)
+
+**Source of truth for product scope, features, architecture and status.** Design: [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
+Both Claude sessions read both files before starting work and update them in the same commit as the change they
+describe. **Web is the master implementation**; Android/iOS and Windows/macOS replicate the finalized web version.
+Detail owners (linked, not copied): API wire contract `TranslateAppGateway/contract/api.ts`; infrastructure and
+operations `TranslateAppGateway/docs/INFRASTRUCTURE.md` and `docs/SECURITY-OPERATIONS.md`; security findings ledger and
+live coordination in `F:\TranslateAppAndroidIOS\.claude-coordination\` (not in git).
+
+## 1. Product
+A calm, fast translator: type or speak, get the translation in a single "ink card", listen to it, keep history and saved
+phrases. Users need no account; history and saved phrases stay on the device.
+
+## 2. Platforms and repositories
+| Platform | Tech | Repository | Role |
+|---|---|---|---|
+| Web | React 19 + TypeScript + Vite + Tailwind 4 + shadcn/ui | `rockyNH703/TranslateAppWebWinMacos` (this repo) | **master** |
+| Windows, macOS | Tauri 2 wrapping the same React code (`src-tauri/`) | same repo | replicate web |
+| Android, iOS | React Native + Expo | `rockyNH703/TranslateAppAndroidIOS` | replicate web |
+| Gateway | Node 24 (TypeScript, `ws`, `pg`), Docker | `rockyNH703/TranslateAppGateway` | one backend for all five |
+
+Every client talks only to the gateway; the OllaLink partner key lives only on the gateway (never in any client).
+
+## 3. Architecture and API contract (v1, snake_case; full types in `contract/api.ts`)
+| Endpoint | Purpose |
+|---|---|
+| `POST /v1/session` `{client_id, platform}` | 15-min bearer token (clients refresh on 401) |
+| `GET /v1/languages` | supported languages per capability (translate / ASR / TTS) |
+| `POST /v1/translate` (+ SSE with `Accept: text/event-stream`) | translation; `source` null when auto-detected |
+| `GET /v1/tts/voices`, `POST /v1/tts` | voices; MP3/WAV speech, `X-Voice` header |
+| `WS /v1/asr/realtime` | live speech: binary PCM16 16 kHz frames → `ready`/`partial`/`final`/`committed`/`error`; auth via subprotocols `verba.v1` + `bearer.<token>` |
+| `GET /healthz`, `/readyz` | liveness; readiness (local only) |
+
+Provider (OllaLink) capability today: **translate 13 languages, speech recognition 13, text-to-speech 23**. The pickers
+show only what the gateway reports. Limits: text ≤ 5000 chars; errors use `{error:{code,message}}` with codes mapped to
+plain user messages; per-IP rate limits and hourly spend budgets (persisted in Postgres).
+
+## 4. Features (web = reference behaviour)
+| Feature | Behaviour | Web status |
+|---|---|---|
+| Text translation | debounced as you type, Ctrl+Enter now; swap; auto-detect source | **done, live in prod** |
+| Language picker | popular + all, search; live mode filtered to gateway languages | done |
+| Voice (live speech) | mic → live partial transcript → stop → translation | **done, live in prod** (browser-verified) |
+| Listen (TTS) | gateway voice, system voice fallback; speech rate setting | done (API verified in prod; UI click not yet checked in prod) |
+| Conversation | two speakers, each a language, turns translated to the other | **typed turns only — voice turns NOT wired** (mic disabled) |
+| History | automatic, grouped by day, max 300, clear all | done (device only) |
+| Saved phrases | star from the ink card, max 500 | done (device only) |
+| Settings | theme, speech rate, save-history toggle, shortcuts | done |
+| Copy / share | copy translation | done |
+| Accounts, sync, offline translation, camera/scan | — | out of scope |
+
+## 5. Key user workflows
+1. Open app → type → translation appears → Listen / Copy / Save. 2. Voice tab → tap mic (permission prompt) → speak →
+words appear live → stop → translation. 3. Conversation → set both languages → each person types (voice later) →
+alternating translated bubbles. 4. History/Saved → revisit, copy, listen, delete.
+
+## 6. Status (2026-12-08) — update rows, do not append duplicates
+| Area | Done | In progress / pending | Blocked on owner |
+|---|---|---|---|
+| Web | live in production (quick-tunnel URL in `/opt/translateapp/PUBLIC_URL`); CI green | **finalize web**: Conversation voice turns; UI check of Listen in prod; detected-language display | — |
+| Gateway | live; 61 tests incl. real Postgres; security reviewed (5 rounds); CI green | — | stable hostname (named tunnel), alert destination |
+| Windows | exe + NSIS installer built and tested against a local gateway | production build after web is final + stable hostname | code-signing certificate |
+| macOS | code shared with Windows | build after web is final | a Mac, Apple Developer ID |
+| Android | APK built (debug key) | replicate final web; production URL in EAS env | Expo login, test device |
+| iOS | — | replicate final web | Expo + Apple accounts |
+
+## 7. Decisions (short; details in the coordination DECISIONS.md)
+- One gateway for all clients; provider key server-side only; anonymous short-lived sessions + per-IP limits + budgets.
+- Web-first: web is the master implementation and visual reference (owner, 2026-12-08).
+- Production on the shared VM 10.1.50.94 as an isolated `translateapp` compose project; NetSec AI and PadhAI untouched.
+- Web build is same-origin (works with the changing quick-tunnel name); desktop/mobile need a stable hostname.
+- Glossa-based design rebuilt from public material (not the paid kit).
+
+## 8. Known issues and limitations
+- Conversation voice turns not implemented on web (mic disabled).
+- OllaLink returns no detected source language: auto-detected translations show "auto".
+- Production address is a Cloudflare quick tunnel: it changes on tunnel/VM restart (web follows it; desktop/mobile cannot).
+- Only 13 languages translatable (provider limit); the 104-language catalogue is filtered in live mode.
+- No alert destination configured; health checks log on the VM only.
+- Desktop installers unsigned (SmartScreen / Gatekeeper warnings).

@@ -91,6 +91,7 @@ been deployed yet.
 
 ## Documentation
 
-- [Design spec](docs/DESIGN-SPEC.md): Glossa tokens, sources, deviations for accessibility, desktop adaptation
+- [PROJECT_SPEC.md](PROJECT_SPEC.md): product scope, features, API contract, status (shared source of truth, all platforms)
+- [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md): Glossa-based tokens, typography, components, screens, responsive rules (shared source of truth)
 - [API integration](docs/API-INTEGRATION.md): contracts, what is waiting for the API, how to connect it
 - [Desktop builds](docs/DESKTOP.md): Windows and macOS prerequisites, builds, signing
