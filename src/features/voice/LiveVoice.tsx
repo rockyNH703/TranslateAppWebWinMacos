@@ -1,9 +1,7 @@
-import { useMutation } from "@tanstack/react-query";
-import { CircleAlertIcon, CopyIcon, KeyboardIcon, MessagesSquareIcon, MicIcon, MicOffIcon, SquareIcon, Volume2Icon } from "lucide-react";
-import { useCallback, useRef } from "react";
+import { CircleAlertIcon, CopyIcon, KeyboardIcon, MessagesSquareIcon, MicIcon, MicOffIcon, RotateCcwIcon, SquareIcon, Volume2Icon } from "lucide-react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { useShallow } from "zustand/react/shallow";
-import { useServices } from "@/app/services";
 import { InkCard } from "@/components/InkCard";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -14,6 +12,7 @@ import { copyTranslation } from "@/features/translate/copyTranslation";
 import { LanguageBar } from "@/features/translate/LanguageBar";
 import { ASR_ERRORS, prewarmLiveSpeech, useAsrSupports } from "@/features/voice/liveSpeech";
 import { useRealtimeAsr } from "@/features/voice/useRealtimeAsr";
+import { spokenSegments, useSegmentTranslation } from "@/features/voice/useSegmentTranslation";
 import { useSpeak } from "@/hooks/useSpeak";
 import { cn } from "@/lib/utils";
 import { userMessageFor } from "@/services/errors";
@@ -21,10 +20,14 @@ import type { Gateway } from "@/services/gateway/gateway";
 import { AUTO_DETECT } from "@/services/translation/types";
 
 const BAR_COUNT = 32;
-const normalise = (text: string) => text.replace(/\s+/g, " ").trim();
+
+interface Shown {
+  sourceText: string;
+  text: string;
+  target: string;
+}
 
 export function LiveVoice({ gateway }: { gateway: Gateway }) {
-  const { translation } = useServices();
   const { source, target, saveHistory, swapLanguages } = useSettingsStore(
     useShallow((s) => ({ source: s.sourceLanguage, target: s.targetLanguage, saveHistory: s.saveHistory, swapLanguages: s.swapLanguages })),
   );
@@ -40,43 +43,49 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
     for (let i = 0; i < bars.length; i++) (bars[i] as HTMLElement).style.transform = `scaleY(${0.08 + (levels.current[i] ?? 0) * 0.92})`;
   }, []);
 
-  // On Stop, the words on screen are translated and shown at once, while the provider confirms the last words
-  // (about 2 s). The confirmed transcript is translated again only if it differs (the usual case: it does not).
-  const lastTranslated = useRef("");
-  const translate = useMutation({
-    mutationFn: (text: string) => translation.translate({ text, source, target }),
-    onSuccess: (result, text) => {
-      if (saveHistory) addHistory({ kind: "voice", sourceText: text, translatedText: result.text, source: result.source, target: result.target });
-    },
-  });
+  // A session translates in the languages it started with; changing the bar applies to the next session.
+  const [session, setSession] = useState({ source, target });
+  // The last finished result stays on screen until the next session has words of its own.
+  const [previous, setPrevious] = useState<Shown | null>(null);
 
-  const translateOnce = (text: string) => {
-    const key = normalise(text);
-    if (!key || key === lastTranslated.current) return;
-    lastTranslated.current = key;
-    translate.mutate(key);
-  };
-
-  const asr = useRealtimeAsr({
-    gateway,
-    language: source === AUTO_DETECT ? null : source,
-    onLevel,
-    onDone: (transcript) => translateOnce(transcript),
-  });
+  const asr = useRealtimeAsr({ gateway, language: source === AUTO_DETECT ? null : source, onLevel });
   const listening = asr.status === "listening";
   const busy = asr.status === "connecting" || asr.status === "finishing";
+  // Each confirmed sentence is translated while the user is still speaking; Stop adds only the words still on screen.
+  const live = useSegmentTranslation(spokenSegments(asr), session.source, session.target);
   const spoken = [...asr.finals, asr.partial].filter(Boolean).join(" ");
-  // The last transcript stays on screen (it is what the translation below belongs to) until new words arrive.
-  const previous = spoken ? "" : (translate.variables ?? "");
   const asrSupported = useAsrSupports(source);
+  const showLive = live.segments.length > 0;
+  const result: Shown | null = showLive ? (!listening && live.complete ? { sourceText: live.sourceText, text: live.text, target: session.target } : null) : previous;
+
+  // One history entry per session (the whole transcript and its whole translation), once it is final.
+  const savedRef = useRef(false);
+  const sessionOver = !listening && !busy;
+  useEffect(() => {
+    if (!sessionOver || !live.complete || savedRef.current) return;
+    savedRef.current = true;
+    const first = live.segments[0].result;
+    if (saveHistory && first) addHistory({ kind: "voice", sourceText: live.sourceText, translatedText: live.text, source: first.source, target: first.target });
+  }, [sessionOver, live.complete, live.segments, live.sourceText, live.text, saveHistory, addHistory]);
+
+  const start = () => {
+    if (live.complete) setPrevious({ sourceText: live.sourceText, text: live.text, target: session.target });
+    else if (showLive) setPrevious(null);
+    live.reset();
+    savedRef.current = false;
+    setSession({ source, target });
+    asr.start();
+  };
 
   let status: string;
   if (!asrSupported && !listening && !busy) status = `Live speech isn't available in ${languageName(source)} yet. Pick another language or type instead.`;
   else if (asr.status === "connecting") status = "Starting the microphone…";
-  else if (listening) status = "Listening. Words appear as you speak; tap stop when you're done.";
+  else if (listening) status = "Listening. The translation follows each sentence; tap stop when you're done.";
+  else if (live.pending) status = "Translating…";
   else if (asr.status === "finishing") status = "Finishing the last words…";
-  else if (translate.isPending) status = "Translating…";
   else status = `Tap the microphone and speak in ${source === AUTO_DETECT ? "English, Hindi, Spanish or French" : languageName(source)}.`;
+
+  const sourceLang = session.source === AUTO_DETECT ? undefined : session.source;
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
@@ -95,42 +104,69 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
           </p>
         ) : previous ? (
           <p className={cn("text-[1.625rem] leading-snug font-medium text-balance md:text-[1.875rem]", (listening || busy) && "text-muted-foreground")}>
-            {previous}
+            {previous.sourceText}
           </p>
         ) : (
           <p className="text-[1.625rem] leading-snug text-muted-foreground md:text-[1.875rem]">{listening ? "Listening…" : "Say something to translate"}</p>
         )}
       </section>
 
-      {translate.isSuccess && (
+      {(showLive || previous) && (
         <InkCard
           aria-label="Translation"
-          label={languageName(translate.data.target)}
+          label={languageName(showLive ? session.target : (previous?.target ?? session.target))}
+          badge={
+            showLive &&
+            (listening || live.pending) && (
+              <span className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.14em] text-ink-muted uppercase">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-brand" /> Live
+              </span>
+            )
+          }
           footer={
-            <>
-              <Button variant="onInk" size="icon" aria-label="Listen" onClick={() => void speaker.speak(translate.data.text, translate.data.target)}>
-                <Volume2Icon aria-hidden="true" />
-              </Button>
-              <Button variant="onInk" size="icon" aria-label="Copy translation" onClick={() => void copyTranslation(translate.data.text)}>
-                <CopyIcon aria-hidden="true" />
-              </Button>
-            </>
+            result && (
+              <>
+                <Button variant="onInk" size="icon" aria-label="Listen" onClick={() => void speaker.speak(result.text, result.target)}>
+                  <Volume2Icon aria-hidden="true" />
+                </Button>
+                <Button variant="onInk" size="icon" aria-label="Copy translation" onClick={() => void copyTranslation(result.text)}>
+                  <CopyIcon aria-hidden="true" />
+                </Button>
+              </>
+            )
           }
         >
-          <p lang={translate.data.target} className="font-heading text-[1.625rem] leading-snug md:text-[1.875rem]">
-            {translate.data.text}
+          {/* Polite and not atomic: a screen reader hears each new sentence, not the whole text again. */}
+          <p lang={showLive ? session.target : previous?.target} aria-live="polite" className="font-heading text-[1.625rem] leading-snug md:text-[1.875rem]">
+            {showLive
+              ? live.segments.map((segment, i) => (
+                  <Fragment key={segment.id}>
+                    {i > 0 && " "}
+                    {segment.status === "done" && <span>{segment.translation}</span>}
+                    {segment.status === "pending" && (
+                      <span aria-hidden="true" className="text-ink-muted">
+                        …
+                      </span>
+                    )}
+                    {segment.status === "error" && (
+                      <span className="text-ink-muted">
+                        <span lang={sourceLang}>{segment.text}</span>{" "}
+                        <Button variant="onInk" size="sm" className="align-middle font-sans" aria-label={`Retry translating: ${segment.text}`} onClick={() => live.retry(segment.id)}>
+                          <RotateCcwIcon data-icon="inline-start" aria-hidden="true" /> Retry
+                        </Button>
+                      </span>
+                    )}
+                  </Fragment>
+                ))
+              : previous?.text}
           </p>
+          {showLive && live.failed && (
+            <p role="alert" className="mt-3 flex items-start gap-2 text-sm text-ink-muted">
+              <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
+              Part of this wasn't translated: {userMessageFor(live.failed.error)}
+            </p>
+          )}
         </InkCard>
-      )}
-
-      {translate.isError && (
-        <div role="alert" className="flex items-center gap-3 rounded-card border border-border bg-card p-5 shadow-card">
-          <CircleAlertIcon aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />
-          <p className="flex-1">{userMessageFor(translate.error)}</p>
-          <Button size="sm" variant="outline" onClick={() => translate.mutate(translate.variables ?? spoken)}>
-            Try again
-          </Button>
-        </div>
       )}
 
       {asr.status === "error" && asr.error && (
@@ -168,14 +204,7 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
           onPointerEnter={() => prewarmLiveSpeech(gateway)}
           onPointerDown={() => prewarmLiveSpeech(gateway)}
           onFocus={() => prewarmLiveSpeech(gateway)}
-          onClick={() => {
-            if (!listening) {
-              lastTranslated.current = "";
-              return asr.start();
-            }
-            translateOnce(spoken);
-            asr.stop();
-          }}
+          onClick={() => (listening ? asr.stop() : start())}
           disabled={busy || (!asrSupported && !listening)}
           aria-label={listening ? "Stop listening" : "Start listening"}
           aria-pressed={listening}

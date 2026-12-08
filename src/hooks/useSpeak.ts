@@ -5,6 +5,7 @@ import { useSettingsStore } from "@/features/settings/settingsStore";
 import { useSpeechVoices } from "@/hooks/useSpeechVoices";
 import { isAbortError, userMessageFor } from "@/services/errors";
 import { gatewayError, toApiCode } from "@/services/gateway/gateway";
+import { mp3MediaSource, releaseAudio, streamMp3 } from "@/services/speech/mp3Stream";
 import { findVoice, speak, stopSpeaking } from "@/services/speech/textToSpeech";
 
 /** The one clip playing (or loading) app-wide: a second Listen never overlaps the first. */
@@ -27,10 +28,25 @@ function rememberClip(key: string, url: string): void {
 }
 
 function stopGatewayAudio(): void {
-  if (!active) return;
-  active.controller.abort();
-  active.audio?.pause();
+  const current = active;
+  if (!current) return;
   active = null;
+  current.controller.abort(); // also stops a streaming clip's download and detaches its MediaSource
+  current.audio?.pause();
+}
+
+/** Makes `audio` the entry's clip; it frees the app-wide slot when it ends, fails or is paused by the system. */
+function attachAudio(entry: NonNullable<typeof active>, audio: HTMLAudioElement, rate: number): HTMLAudioElement {
+  audio.defaultPlaybackRate = rate; // kept across a later `src` change, unlike playbackRate
+  audio.playbackRate = rate;
+  const finish = () => {
+    if (active === entry && entry.audio === audio) active = null;
+  };
+  audio.onended = finish;
+  audio.onerror = finish;
+  audio.onpause = finish; // paused by the system (call, media key): the next Listen starts again
+  entry.audio = audio;
+  return audio;
 }
 
 /** Test hook: forget cached clips and the active clip. */
@@ -85,33 +101,47 @@ export function useSpeak() {
       if (!gateway) return speakLocal(text, lang);
       const entry: NonNullable<typeof active> = { key, owner, controller: new AbortController() };
       active = entry;
+      const playUrl = (url: string, at = 0) => {
+        const audio = attachAudio(entry, new Audio(url), rate);
+        if (at > 0) audio.currentTime = at;
+        return audio.play();
+      };
       try {
-        let url = clips.get(key);
-        if (url) rememberClip(key, url); // most recently used: never the next one evicted
-        else {
-          const response = await gateway.fetch("/v1/tts", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text, language: toApiCode(lang) }),
-            signal: entry.controller.signal,
-          });
-          if (!response.ok) throw await gatewayError(response);
-          const blob = await response.blob();
-          if (active !== entry) return; // superseded while loading: keep the cache (and the playing clip) as is
-          url = URL.createObjectURL(blob);
-          rememberClip(key, url);
+        const cached = clips.get(key);
+        if (cached) {
+          rememberClip(key, cached); // most recently used: never the next one evicted
+          return await playUrl(cached);
         }
-        if (active !== entry) return; // superseded while loading
-        const audio = new Audio(url);
-        audio.playbackRate = rate;
-        const finish = () => {
-          if (active === entry) active = null;
-        };
-        audio.onended = finish;
-        audio.onerror = finish;
-        audio.onpause = finish; // paused by the system (call, media key): the next Listen starts again
-        entry.audio = audio;
-        await audio.play();
+        const response = await gateway.fetch("/v1/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, language: toApiCode(lang) }),
+          signal: entry.controller.signal,
+        });
+        if (!response.ok) throw await gatewayError(response);
+        if (active !== entry) return; // superseded while loading: keep the cache (and the playing clip) as is
+        const Source = mp3MediaSource();
+        if (!Source || !response.body) {
+          // No progressive MP3 playback here: play the clip once it has all arrived.
+          const blob = await response.blob();
+          if (active !== entry) return;
+          const url = URL.createObjectURL(blob);
+          rememberClip(key, url);
+          return await playUrl(url);
+        }
+        const audio = attachAudio(entry, new Audio(), rate);
+        const { clip, streamed } = await streamMp3(audio, response.body, entry.controller.signal, Source);
+        if (!clip) return; // the network broke mid-stream: what arrived plays on, nothing is cached
+        const url = URL.createObjectURL(clip);
+        rememberClip(key, url);
+        if (streamed) return;
+        // The MediaSource refused the data (or never opened): play the collected clip from where it got to.
+        const resume = active === entry || (active === null && audio.error !== null);
+        const at = audio.currentTime;
+        releaseAudio(audio);
+        if (!resume) return; // paused by the system meanwhile
+        active = entry;
+        await playUrl(url, at);
       } catch (error) {
         if (active === entry) active = null;
         if (isAbortError(error)) return;

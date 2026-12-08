@@ -1,10 +1,12 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket, fakeGateway, installLiveSpeechFakes, uninstallLiveSpeechFakes } from "@/features/voice/fakeLiveSpeech";
 import VoicePage from "@/features/voice/VoicePage";
 import { mapMediaError } from "@/features/voice/useRecorder";
 import { useSettingsStore } from "@/features/settings/settingsStore";
+import { useHistoryStore } from "@/features/history/historyStore";
+import { AppError } from "@/services/errors";
 import { createMockTranslationService } from "@/services/translation/mockTranslationService";
 import { renderWithProviders, testServices } from "@/test/render";
 
@@ -83,6 +85,62 @@ describe("Voice page", () => {
 
       expect(await screen.findByText("Hola")).toBeInTheDocument();
       expect(translate).toHaveBeenCalledTimes(1);
+    });
+
+    async function startListening(translation = createMockTranslationService({ latencyMs: 0 })) {
+      const mic = installLiveSpeechFakes();
+      useSettingsStore.setState({ sourceLanguage: "en", targetLanguage: "es" });
+      const translate = vi.spyOn(translation, "translate");
+      const user = userEvent.setup();
+      renderWithProviders(<VoicePage />, { path: "/voice", services: testServices({ gateway: fakeGateway(), translation }) });
+      await user.click(screen.getByRole("button", { name: "Start listening" }));
+      mic.grant();
+      await act(async () => {});
+      act(() => FakeSocket.instances[0].ready());
+      return { user, translate, socket: FakeSocket.instances[0] };
+    }
+
+    it("translates each sentence while the user speaks; Stop shows the whole translation at once and saves one history entry", async () => {
+      const { user, translate, socket } = await startListening();
+      act(() => socket.receive({ type: "final", text: "Hello" }));
+      const card = await screen.findByRole("region", { name: "Translation" });
+      expect(await within(card).findByText("Hola")).toBeInTheDocument();
+      expect(within(card).getByText("Live")).toBeInTheDocument();
+      expect(within(card).queryByRole("button", { name: "Copy translation" })).not.toBeInTheDocument();
+
+      act(() => socket.receive({ type: "final", text: "Thank you" }));
+      expect(await within(card).findByText("Gracias")).toBeInTheDocument();
+      expect(translate).toHaveBeenCalledTimes(2);
+
+      await user.click(screen.getByRole("button", { name: "Stop listening" }));
+      // Every sentence was already translated: no request, and the result is complete before the provider confirms.
+      expect(translate).toHaveBeenCalledTimes(2);
+      expect(within(card).getByRole("button", { name: "Copy translation" })).toBeInTheDocument();
+      expect(within(card).queryByText("Live")).not.toBeInTheDocument();
+      expect(useHistoryStore.getState().entries).toHaveLength(0); // saved once the session is over
+
+      act(() => socket.receive({ type: "committed" }));
+      expect(useHistoryStore.getState().entries).toMatchObject([{ kind: "voice", sourceText: "Hello Thank you", translatedText: "Hola Gracias" }]);
+      expect(translate).toHaveBeenCalledTimes(2);
+    });
+
+    it("retries a failed sentence once, then shows it with a Retry button instead of dropping it", async () => {
+      let failures = 0;
+      const translation = createMockTranslationService({
+        latencyMs: 0,
+        failWith: (request) => (request.text === "Hello" && ++failures <= 2 ? new AppError("network", "down") : null),
+      });
+      const { user, translate, socket } = await startListening(translation);
+      act(() => socket.receive({ type: "final", text: "Hello" }));
+      act(() => socket.receive({ type: "final", text: "Thank you" }));
+      const retry = await screen.findByRole("button", { name: "Retry translating: Hello" });
+      expect(translate.mock.calls.filter(([r]) => r.text === "Hello")).toHaveLength(2);
+      expect(screen.getByText(/Part of this wasn't translated/)).toBeInTheDocument();
+      expect(screen.getByText("Gracias")).toBeInTheDocument();
+
+      await user.click(retry);
+      expect(await screen.findByText("Hola")).toBeInTheDocument();
+      expect(screen.queryByText(/Part of this wasn't translated/)).not.toBeInTheDocument();
     });
 
     it("disables the microphone, with the reason, for a source language without speech recognition", async () => {

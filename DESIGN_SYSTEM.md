@@ -66,7 +66,7 @@ vermilion. Soft card shadow from `--shadow-color`. Icons: Lucide, 1.75 stroke.
 | Route | Screen | Key interactions |
 |---|---|---|
 | `/` | Translate | type → debounced live translation into the ink card; swap; language picker (filtered to gateway-supported languages in live mode); Listen/Copy/Save; quick tiles (Conversation, Voice, History); Recent list; Ctrl+Enter translates now |
-| `/voice` | Voice (live speech) | big ink mic button (pulses while listening); live transcript with partial words; stop → translation in ink card; waveform bars; clear error cards (mic denied, no device, busy, connection lost) |
+| `/voice` | Voice (live speech) | big ink mic button (pulses while listening); live transcript with partial words; the ink card appears with the first confirmed sentence and grows sentence by sentence in order (a pending sentence is a muted "…", a static vermilion-dot "LIVE" badge while listening or translating, no animation); a failed sentence keeps its source text with an inline Retry and a short alert line in the card; Listen/Copy appear once the translation is complete; the translation paragraph is a polite, non-atomic live region (new sentences only); waveform bars; clear error cards (mic denied, no device, busy, connection lost) |
 | `/conversation` | Conversation | two speakers ("You"/"They"), each with a language; typed or spoken turns translated into the other language; the composer mic listens in the active speaker's language (live partial line above the input, speaker and languages locked while listening; disabled in demo mode) |
 | `/history` | History | grouped by day, kind icons (text/voice/conversation), clear all (confirm), max 300 |
 | `/saved` | Saved phrases | starred translations, Listen/Copy/remove, max 500 |

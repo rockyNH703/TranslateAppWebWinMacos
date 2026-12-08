@@ -1,6 +1,6 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import ConversationPage from "@/features/conversation/ConversationPage";
 import { useConversationStore } from "@/features/conversation/conversationStore";
 import { FakeSocket, fakeGateway, installLiveSpeechFakes, uninstallLiveSpeechFakes } from "@/features/voice/fakeLiveSpeech";
@@ -64,6 +64,35 @@ describe("Conversation page", () => {
       expect(useConversationStore.getState().turns).toMatchObject([{ speaker: "me", text: "Hello", from: "en", to: "es", status: "done" }]);
       expect(useHistoryStore.getState().entries.map((e) => e.kind)).toEqual(["conversation"]);
       expect(screen.getByRole("radio", { name: /Them/ })).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("translates each sentence while the speaker talks and adds the turn once, already translated, on Stop", async () => {
+      const mic = installLiveSpeechFakes();
+      const translation = createMockTranslationService({ latencyMs: 0 });
+      const translate = vi.spyOn(translation, "translate");
+      const user = userEvent.setup();
+      renderWithProviders(<ConversationPage />, { path: "/conversation", services: testServices({ gateway: fakeGateway(), translation }) });
+
+      await user.click(await screen.findByRole("button", { name: "Speak as you in English" }));
+      mic.grant();
+      await act(async () => {});
+      const socket = FakeSocket.instances[0];
+      act(() => socket.ready());
+      act(() => socket.receive({ type: "final", text: "Hello" }));
+      act(() => socket.receive({ type: "partial", text: "Thank you" }));
+      await waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+      expect(useConversationStore.getState().turns).toHaveLength(0);
+
+      await user.click(screen.getByRole("button", { name: "Stop and translate" }));
+      act(() => socket.receive({ type: "final", text: "Thank you" }));
+      await waitFor(() => expect(translate).toHaveBeenCalledTimes(2)); // the words on screen at Stop
+      await act(async () => {});
+      act(() => socket.receive({ type: "committed" }));
+
+      expect(useConversationStore.getState().turns).toMatchObject([{ text: "Hello Thank you", status: "done", translation: "Hola Gracias" }]);
+      expect(await screen.findByText("Hola Gracias")).toBeInTheDocument();
+      expect(translate).toHaveBeenCalledTimes(2);
+      expect(useHistoryStore.getState().entries).toHaveLength(1);
     });
 
     it("disables the microphone, with the reason, for a language without speech recognition", async () => {

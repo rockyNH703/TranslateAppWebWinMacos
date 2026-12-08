@@ -17,10 +17,12 @@ import { languageName } from "@/features/languages/languages";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { ASR_ERRORS, prewarmLiveSpeech, useAsrSupports } from "@/features/voice/liveSpeech";
 import { useRealtimeAsr } from "@/features/voice/useRealtimeAsr";
+import { spokenSegments, useSegmentTranslation } from "@/features/voice/useSegmentTranslation";
 import { cn } from "@/lib/utils";
 import { userMessageFor } from "@/services/errors";
 
 const WHO: Record<Speaker, string> = { me: "You", them: "Them" };
+const normalise = (text: string) => text.replace(/\s+/g, " ").trim();
 
 function TurnBubble({ turn, onRetry }: { turn: Turn; onRetry: (turn: Turn) => void }) {
   const mine = turn.speaker === "me";
@@ -78,22 +80,32 @@ export default function ConversationPage() {
   const endRef = useRef<HTMLDivElement>(null);
   const inputId = useId();
 
-  const runTurn = async (turn: Turn) => {
-    try {
-      const result = await translation.translate({ text: turn.text, source: turn.from, target: turn.to });
-      store.resolveTurn(turn.id, result.text);
-      if (saveHistory) {
-        addHistory({ kind: "conversation", sourceText: turn.text, translatedText: result.text, source: turn.from, target: turn.to });
-      }
-    } catch (error) {
-      store.failTurn(turn.id, userMessageFor(error));
+  const finishTurn = (turn: Turn, translated: string) => {
+    store.resolveTurn(turn.id, translated);
+    if (saveHistory) {
+      addHistory({ kind: "conversation", sourceText: turn.text, translatedText: translated, source: turn.from, target: turn.to });
     }
     requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "end" }));
   };
 
-  /** Typed and spoken turns take the same path: add, translate, then hand the turn to the other person. */
-  const addTurn = (who: Speaker, text: string) => {
-    void runTurn(store.addTurn(who, text));
+  const runTurn = async (turn: Turn) => {
+    try {
+      const result = await translation.translate({ text: turn.text, source: turn.from, target: turn.to });
+      finishTurn(turn, result.text);
+    } catch (error) {
+      store.failTurn(turn.id, userMessageFor(error));
+      requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "end" }));
+    }
+  };
+
+  /**
+   * Typed and spoken turns take the same path: add, translate, then hand the turn to the other person. A spoken turn
+   * whose sentences were all translated while it was spoken passes that translation and costs no further request.
+   */
+  const addTurn = (who: Speaker, text: string, translated?: string) => {
+    const turn = store.addTurn(who, text);
+    if (translated === undefined) void runTurn(turn);
+    else finishTurn(turn, translated);
     // Face-to-face turns alternate; the switch stays visible to override.
     setSpeaker(who === "me" ? "them" : "me");
   };
@@ -107,10 +119,18 @@ export default function ConversationPage() {
   };
 
   // One recogniser for the page, so only one microphone can be live; it listens in the active speaker's language.
-  const voiceSpeaker = useRef<Speaker>(speaker);
-  const asr = useRealtimeAsr({ gateway, language: languages[speaker], onDone: (text) => addTurn(voiceSpeaker.current, text) });
+  const [voiceSpeaker, setVoiceSpeaker] = useState<Speaker>(speaker);
+  const asr = useRealtimeAsr({
+    gateway,
+    language: languages[speaker],
+    // The turn is added once, with the whole transcript. If its sentences are not all translated yet (rare: the
+    // provider changed the last words on confirming them), the whole text is translated in one request instead.
+    onDone: (text) => addTurn(voiceSpeaker, text, live.complete && live.sourceText === normalise(text) ? live.text : undefined),
+  });
   const listening = asr.status === "listening";
   const voiceActive = listening || asr.status === "connecting" || asr.status === "finishing";
+  // While the speaker talks (languages are locked meanwhile), each confirmed sentence is translated ahead of the turn.
+  const live = useSegmentTranslation(voiceActive ? spokenSegments(asr) : [], languages[voiceSpeaker], languages[voiceSpeaker === "me" ? "them" : "me"]);
   const asrSupported = useAsrSupports(languages[speaker]);
   const voiceText = [...asr.finals, asr.partial].filter(Boolean).join(" ");
   let voiceStatus = "";
@@ -260,7 +280,7 @@ export default function ConversationPage() {
               onFocus={() => prewarmLiveSpeech(gateway)}
               onClick={() => {
                 if (listening) return asr.stop();
-                voiceSpeaker.current = speaker;
+                setVoiceSpeaker(speaker);
                 asr.start();
               }}
               className={cn(listening && "pulse-ring")}
