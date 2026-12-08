@@ -55,7 +55,7 @@ vermilion. Soft card shadow from `--shadow-color`. Icons: Lucide, 1.75 stroke.
 | `InkCard` | the one translation card per screen: ink background, small vermilion corner bracket + language label, translated text in Fraunces, action row (`onInk` icon buttons: Listen, Copy, Save) |
 | `LangTag` | mono uppercase chip with the language code |
 | `LanguageBar` | pill with source and target language buttons and the ink swap circle (icon turns 180°) |
-| Source card | white card, uppercase label, large textarea, `0 / 5,000` counter, mic and clear buttons |
+| Source card | white card, uppercase label, large textarea, `0 / 5,000` counter (a short vermilion note at the limit), mic and clear buttons |
 | `Sidebar` / `TabBar` | navigation (see §7); active item = white pill with vermilion dot |
 | `Switch` | 44×26 vermilion toggle |
 | `ToggleGroup`, `Tooltip`, `Dialog`, `AlertDialog`, `Kbd`, `Skeleton`, `Empty`, `Toaster` (sonner) | shadcn primitives in the house style |
@@ -73,7 +73,8 @@ vermilion. Soft card shadow from `--shadow-color`. Icons: Lucide, 1.75 stroke.
 | `/settings` | Settings | theme, speech rate, save history toggle, keyboard shortcuts list |
 
 States for every screen: loading = skeletons; empty = `Empty` with one clear action; error = card with icon, plain
-message per error kind and "Try again"; offline banner. Copy is short, plain, sentence case.
+message per error kind and "Try again"; offline banner (and the ink card says it can't reach the service instead of
+spinning); a screen that fails to render shows a reload card inside the shell, never a blank page. Copy is short, plain, sentence case.
 
 ## 7. Responsive behaviour (web and desktop)
 | Width | Layout |

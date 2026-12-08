@@ -57,8 +57,8 @@ alternating translated bubbles. 4. History/Saved → revisit, copy, listen, dele
 ## 6. Status (2026-12-08) — update rows, do not append duplicates
 | Area | Done | In progress / pending | Blocked on owner |
 |---|---|---|---|
-| Web | live in production (quick-tunnel URL in `/opt/translateapp/PUBLIC_URL`); CI green; 110 tests; real-time pass 2026-12-08 (prod-verified: no mic/socket leaks, stall/offline recovery, Conversation voice turns, Listen, axe clean on all screens) | detected-language display (provider sends none) | — |
-| Gateway | live; 77 tests incl. real Postgres; security reviewed (6 rounds); CI green; per-client caches, Server-Timing, warm catalog, per-client budgets; load-tested with a mock provider | provider busy rate (logged as `provider busy`) | stable hostname (named tunnel), alert destination |
+| Web | live in production (quick-tunnel URL in `/opt/translateapp/PUBLIC_URL`); CI green; 111 tests; real-time pass 2026-12-08 (prod-verified: no mic/socket leaks, stall/offline recovery, Conversation voice turns, Listen, axe clean on all screens) | detected-language display (provider sends none) | — |
+| Gateway | live; 79 tests incl. real Postgres; security reviewed (6 rounds); CI green; per-client caches, Server-Timing, warm catalog, per-client budgets; load-tested with a mock provider | provider busy rate (logged as `provider busy`) | stable hostname (named tunnel), alert destination |
 | Windows | exe + NSIS installer built and tested against a local gateway | production build after web is final + stable hostname | code-signing certificate |
 | macOS | code shared with Windows | build after web is final | a Mac, Apple Developer ID |
 | Android | release APK built in WSL (CB2 392c9c6, arm64+x86_64, debug-signed); tsc/lint/jest + CI green; gateway v1 adapter (session, translate, SSE, ASR WS, TTS) | re-sync UI to final web (see DESIGN_SYSTEM divergences); production URL in EAS env | stable hostname, Expo login, store signing, test device |
