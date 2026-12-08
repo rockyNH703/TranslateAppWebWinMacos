@@ -1,0 +1,59 @@
+# Production smoke check of the live web app, every 15 minutes and on demand. A failed scheduled run makes GitHub
+# email the repository owner: that is the alert. Read-only HTTP checks plus one translation of a fixed phrase from a
+# fixed client id (answered from the gateway's per-client cache after the first run, so it costs ~1 provider call per
+# gateway restart). The URL comes from the repository variable VERBA_URL (the quick-tunnel address until a stable
+# hostname exists); no secrets are used.
+name: prod-smoke
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: prod-smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      URL: ${{ vars.VERBA_URL }}
+    steps:
+      - name: Check the live web app
+        run: |
+          set -euo pipefail
+          if [ -z "${URL:-}" ]; then echo "::error::Repository variable VERBA_URL is not set"; exit 1; fi
+          fail=0
+          check() { if [ "$1" = ok ]; then echo "PASS $2"; else echo "::error::FAIL $2"; fail=1; fi; }
+          t() { curl -s -o /dev/null -w '%{http_code} %{time_total}' -m 20 "$@"; }
+
+          # 1. Page, security headers, no stale index after deploys
+          h=$(curl -s -D - -o /tmp/index.html -m 20 "$URL/")
+          echo "$h" | grep -qi '^HTTP/[0-9.]* 200' && check ok "index 200" || check bad "index 200"
+          for header in 'content-security-policy: default-src' 'strict-transport-security' 'x-content-type-options: nosniff' 'x-frame-options: deny' 'cache-control: no-cache'; do
+            echo "$h" | grep -qi "^$header" && check ok "header $header" || check bad "header $header"
+          done
+          # 2. Every script and style the page references loads, and none names the provider
+          for asset in $(grep -oE '/assets/[^"]+\.(js|css)' /tmp/index.html | sort -u); do
+            code=$(curl -s -o /tmp/asset -w '%{http_code}' -m 20 "$URL$asset")
+            [ "$code" = 200 ] && check ok "asset $asset" || check bad "asset $asset ($code)"
+            if grep -qi ollalink /tmp/asset; then check bad "asset $asset names the provider"; fi
+          done
+          # 3. Gateway health, private readiness, auth boundary
+          read -r code secs <<<"$(t "$URL/healthz")"; [ "$code" = 200 ] && check ok "healthz ${secs}s" || check bad "healthz ($code)"
+          read -r code _ <<<"$(t "$URL/readyz")"; [ "$code" = 404 ] && check ok "readyz not public" || check bad "readyz exposed ($code)"
+          read -r code _ <<<"$(t -X POST -H 'Content-Type: application/json' -d '{"text":"hi","target":"es"}' "$URL/v1/translate")"
+          [ "$code" = 401 ] && check ok "translate needs a session" || check bad "translate without a session ($code)"
+          # 4. Session, languages and one real translation end to end
+          token=$(curl -s -m 20 -H 'Content-Type: application/json' -d '{"client_id":"00000000-0000-4000-8000-00000000c1c1","platform":"web"}' "$URL/v1/session" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+          [ -n "$token" ] && check ok "session" || check bad "session"
+          langs=$(curl -s -m 20 -H "Authorization: Bearer $token" "$URL/v1/languages" | grep -o '"translate":true' | wc -l)
+          [ "$langs" -ge 10 ] && check ok "languages ($langs translatable)" || check bad "languages ($langs translatable)"
+          out=$(curl -s -m 30 -w '\n%{http_code} %{time_total}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"text":"Good morning","target":"es"}' "$URL/v1/translate")
+          read -r code secs <<<"$(echo "$out" | tail -1)"
+          echo "$out" | head -1 | grep -q '"translation":"[^"]' && [ "$code" = 200 ] && check ok "translate ${secs}s" || check bad "translate ($code)"
+          exit $fail
