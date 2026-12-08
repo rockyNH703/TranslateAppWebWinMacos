@@ -5,6 +5,7 @@ import { FakeSocket, fakeGateway, installLiveSpeechFakes, uninstallLiveSpeechFak
 import VoicePage from "@/features/voice/VoicePage";
 import { mapMediaError } from "@/features/voice/useRecorder";
 import { useSettingsStore } from "@/features/settings/settingsStore";
+import { createMockTranslationService } from "@/services/translation/mockTranslationService";
 import { renderWithProviders, testServices } from "@/test/render";
 
 afterEach(() => {
@@ -60,6 +61,28 @@ describe("Voice page", () => {
       await user.click(screen.getByRole("button", { name: "Start listening" }));
       expect(screen.getByText("Hello")).toBeInTheDocument();
       expect(screen.getByText("Hola")).toBeInTheDocument();
+    });
+
+    it("starts translating on Stop and reuses that answer when the provider confirms the same words", async () => {
+      const mic = installLiveSpeechFakes();
+      useSettingsStore.setState({ sourceLanguage: "en", targetLanguage: "es" });
+      const translation = createMockTranslationService({ latencyMs: 0 });
+      const translate = vi.spyOn(translation, "translate");
+      const user = userEvent.setup();
+      renderWithProviders(<VoicePage />, { path: "/voice", services: testServices({ gateway: fakeGateway(), translation }) });
+
+      await user.click(screen.getByRole("button", { name: "Start listening" }));
+      mic.grant();
+      await act(async () => {});
+      act(() => FakeSocket.instances[0].ready());
+      act(() => FakeSocket.instances[0].receive({ type: "partial", text: "Hello" }));
+      await user.click(screen.getByRole("button", { name: "Stop listening" }));
+      expect(translate).toHaveBeenCalledTimes(1); // before the provider has confirmed anything
+      act(() => FakeSocket.instances[0].receive({ type: "final", text: "Hello" }));
+      act(() => FakeSocket.instances[0].receive({ type: "committed" }));
+
+      expect(await screen.findByText("Hola")).toBeInTheDocument();
+      expect(translate).toHaveBeenCalledTimes(1);
     });
 
     it("disables the microphone, with the reason, for a source language without speech recognition", async () => {

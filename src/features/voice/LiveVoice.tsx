@@ -18,9 +18,10 @@ import { useSpeak } from "@/hooks/useSpeak";
 import { cn } from "@/lib/utils";
 import { userMessageFor } from "@/services/errors";
 import type { Gateway } from "@/services/gateway/gateway";
-import { AUTO_DETECT } from "@/services/translation/types";
+import { AUTO_DETECT, type TranslateResult } from "@/services/translation/types";
 
 const BAR_COUNT = 32;
+const normalise = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export function LiveVoice({ gateway }: { gateway: Gateway }) {
   const { translation } = useServices();
@@ -39,8 +40,15 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
     for (let i = 0; i < bars.length; i++) (bars[i] as HTMLElement).style.transform = `scaleY(${0.08 + (levels.current[i] ?? 0) * 0.92})`;
   }, []);
 
+  // On Stop, the words on screen are translated at once, while the provider confirms the last words (about 1-2 s).
+  // When the confirmed transcript is the same (the usual case), that translation is already done or in flight.
+  const early = useRef<{ text: string; result: Promise<TranslateResult> } | null>(null);
   const translate = useMutation({
-    mutationFn: (text: string) => translation.translate({ text, source, target }),
+    mutationFn: (text: string) => {
+      const key = normalise(text);
+      if (early.current?.text === key) return early.current.result;
+      return translation.translate({ text: key, source, target });
+    },
     onSuccess: (result, text) => {
       if (saveHistory) addHistory({ kind: "voice", sourceText: text, translatedText: result.text, source: result.source, target: result.target });
     },
@@ -157,7 +165,17 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
           onPointerEnter={() => prewarmLiveSpeech(gateway)}
           onPointerDown={() => prewarmLiveSpeech(gateway)}
           onFocus={() => prewarmLiveSpeech(gateway)}
-          onClick={() => (listening ? asr.stop() : asr.start())}
+          onClick={() => {
+            if (!listening) return asr.start();
+            const text = normalise(spoken);
+            early.current = null;
+            if (text) {
+              const result = translation.translate({ text, source, target });
+              result.catch(() => undefined); // the real request reports any error
+              early.current = { text, result };
+            }
+            asr.stop();
+          }}
           disabled={busy || (!asrSupported && !listening)}
           aria-label={listening ? "Stop listening" : "Start listening"}
           aria-pressed={listening}
