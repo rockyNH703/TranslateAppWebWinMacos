@@ -94,7 +94,25 @@ targets, live regions for translations and speech status, full keyboard use; axe
 |---|---|
 | Web | reference implementation; served same-origin with the gateway |
 | Windows / macOS (Tauri) | same React code and CSS; native menus and keyboard shortcuts; single instance; window state remembered; `http://tauri.localhost` / `tauri://localhost` origins |
-| Android / iOS (React Native) | same tokens, type, components and flows re-implemented in RN; bottom tab bar as on web <768px; native share/clipboard/haptics; safe areas; mobile session to add specific rows here |
+| Android / iOS (React Native) | same tokens, type, components and flows re-implemented in RN; native share/clipboard/haptics; safe areas (details below) |
+
+### Android / iOS details (CB2: Expo SDK 58 / RN 0.88; supplied by the mobile session 2026-12-08)
+| Area | Android / iOS |
+|---|---|
+| Tokens | `src/theme/tokens.ts` mirrors this palette. Light accent #ef4a23 (= `--brand`); filled buttons and accent text use their own darker values for contrast |
+| Type | Fraunces (display) + Onest (UI). iOS uses PostScript names per weight (`src/theme/fontStyle.ts`); Android uses family + fontWeight. largeTitle 34/40 |
+| Navigation | Expo Router: bottom tabs plus stack screens (voice, conversation, choose-language, settings, phrasebook, onboarding, ...) |
+| Touch / a11y | 44pt minimum targets, accessibilityRole/Label on every control, Dynamic Type respected, light/dark follows the system |
+| Speech | device STT (on-device when supported) or gateway `WS /v1/asr/realtime`; gateway TTS via expo-audio with a cache |
+| Storage | session token in Keychain/Keystore (expo-secure-store); history and settings in expo-sqlite; allowBackup=false |
+| Deep links | `+native-intent` strips query/hash; `?listen=1` auto-starts the mic only from in-app taps |
+
+**Known divergences to re-sync to this file once web is final** (mobile UI predates web-first):
+- Accent values: mobile `accentStrong` #d63b16 / `accentText` #c23512 (light), #ff6a45 / #ff7a58 (dark) vs web
+  `--brand-strong` #c4381a (light) / #ff6b47 (dark). Web values are the reference.
+- Tabs: mobile Translate / History / Saved / You vs web Translate / Conversation / Voice / History / Saved (+ Settings).
+- Mobile has screens web does not (onboarding, phrasebook, "You", my-languages): decide per feature in PROJECT_SPEC
+  before replicating either way.
 
 ## 10. Not reproduced from Glossa
 Camera, scan, documents, practice, insights, paid plan, sign-in, notifications; kit placeholder photos.

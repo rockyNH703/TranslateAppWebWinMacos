@@ -61,8 +61,8 @@ alternating translated bubbles. 4. History/Saved → revisit, copy, listen, dele
 | Gateway | live; 61 tests incl. real Postgres; security reviewed (5 rounds); CI green | — | stable hostname (named tunnel), alert destination |
 | Windows | exe + NSIS installer built and tested against a local gateway | production build after web is final + stable hostname | code-signing certificate |
 | macOS | code shared with Windows | build after web is final | a Mac, Apple Developer ID |
-| Android | APK built (debug key) | replicate final web; production URL in EAS env | Expo login, test device |
-| iOS | — | replicate final web | Expo + Apple accounts |
+| Android | release APK built in WSL (CB2 392c9c6, arm64+x86_64, debug-signed); tsc/lint/jest + CI green; gateway v1 adapter (session, translate, SSE, ASR WS, TTS) | re-sync UI to final web (see DESIGN_SYSTEM divergences); production URL in EAS env | stable hostname, Expo login, store signing, test device |
+| iOS | code complete in CB2 (same as Android), no build yet | re-sync UI to final web | Apple Developer + Expo (EAS) accounts |
 
 ## 7. Decisions (short; details in the coordination DECISIONS.md)
 - One gateway for all clients; provider key server-side only; anonymous short-lived sessions + per-IP limits + budgets.
@@ -78,3 +78,5 @@ alternating translated bubbles. 4. History/Saved → revisit, copy, listen, dele
 - Only 13 languages translatable (provider limit); the 104-language catalogue is filtered in live mode.
 - No alert destination configured; health checks log on the VM only.
 - Desktop installers unsigned (SmartScreen / Gatekeeper warnings).
+- Mobile UI predates web-first and diverges in accent values, tabs and extra screens (DESIGN_SYSTEM §9).
+- Privacy policy wording pending with the owner (options in CB2 `docs/owner-review/PRIVACY_POLICY_OPTIONS.md`).
