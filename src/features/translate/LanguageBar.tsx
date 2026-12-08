@@ -1,16 +1,16 @@
 import { ArrowLeftRightIcon } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { LangTag } from "@/components/LangTag";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { PickerSide } from "@/features/languages/LanguagePicker";
+import { LazyLanguagePicker as LanguagePicker } from "@/features/languages/lazyPicker";
 import { languageName } from "@/features/languages/languages";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { cn } from "@/lib/utils";
 import { AUTO_DETECT } from "@/services/translation/types";
 
 // The picker (dialog, search, full language list) is not needed for first paint, so it loads on first open.
-const LanguagePicker = lazy(() => import("@/features/languages/LanguagePicker").then((m) => ({ default: m.LanguagePicker })));
 
 interface LanguageBarProps {
   onSwap: () => void;

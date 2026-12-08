@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import { type AppServices, createDefaultServices, createQueryClient, ServicesContext } from "@/app/services";
 import { useApplyTheme } from "@/app/useApplyTheme";
@@ -10,29 +10,24 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { LazyLanguagePicker } from "@/features/languages/lazyPicker";
 import TranslatePage from "@/features/translate/TranslatePage";
+import { preloadable } from "@/lib/preloadable";
 
 // The translate screen ships in the main bundle; the rest is split out and fetched while the browser is idle after
 // the first paint, so moving between screens never waits on the network (and an open tab survives a deploy).
-const PAGE_LOADERS = {
-  conversation: () => import("@/features/conversation/ConversationPage"),
-  voice: () => import("@/features/voice/VoicePage"),
-  history: () => import("@/features/history/HistoryPage"),
-  saved: () => import("@/features/saved/SavedPage"),
-  settings: () => import("@/features/settings/SettingsPage"),
-  picker: () => import("@/features/languages/LanguagePicker"),
-};
-const ConversationPage = lazy(PAGE_LOADERS.conversation);
-const VoicePage = lazy(PAGE_LOADERS.voice);
-const HistoryPage = lazy(PAGE_LOADERS.history);
-const SavedPage = lazy(PAGE_LOADERS.saved);
-const SettingsPage = lazy(PAGE_LOADERS.settings);
+const ConversationPage = preloadable(() => import("@/features/conversation/ConversationPage"));
+const VoicePage = preloadable(() => import("@/features/voice/VoicePage"));
+const HistoryPage = preloadable(() => import("@/features/history/HistoryPage"));
+const SavedPage = preloadable(() => import("@/features/saved/SavedPage"));
+const SettingsPage = preloadable(() => import("@/features/settings/SettingsPage"));
+const PREFETCH = [ConversationPage, VoicePage, HistoryPage, SavedPage, SettingsPage, LazyLanguagePicker];
 
 const IDLE_PREFETCH_TIMEOUT_MS = 2000;
 
 function usePrefetchScreens() {
   useEffect(() => {
-    const run = () => Object.values(PAGE_LOADERS).forEach((load) => void load().catch(() => undefined));
+    const run = () => PREFETCH.forEach((screen) => void screen.preload().catch(() => undefined));
     if (typeof window.requestIdleCallback === "function") {
       const id = window.requestIdleCallback(run, { timeout: IDLE_PREFETCH_TIMEOUT_MS });
       return () => window.cancelIdleCallback(id);
