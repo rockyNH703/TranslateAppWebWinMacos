@@ -18,7 +18,7 @@ import { useSpeak } from "@/hooks/useSpeak";
 import { cn } from "@/lib/utils";
 import { userMessageFor } from "@/services/errors";
 import type { Gateway } from "@/services/gateway/gateway";
-import { AUTO_DETECT, type TranslateResult } from "@/services/translation/types";
+import { AUTO_DETECT } from "@/services/translation/types";
 
 const BAR_COUNT = 32;
 const normalise = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -40,25 +40,28 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
     for (let i = 0; i < bars.length; i++) (bars[i] as HTMLElement).style.transform = `scaleY(${0.08 + (levels.current[i] ?? 0) * 0.92})`;
   }, []);
 
-  // On Stop, the words on screen are translated at once, while the provider confirms the last words (about 1-2 s).
-  // When the confirmed transcript is the same (the usual case), that translation is already done or in flight.
-  const early = useRef<{ text: string; result: Promise<TranslateResult> } | null>(null);
+  // On Stop, the words on screen are translated and shown at once, while the provider confirms the last words
+  // (about 2 s). The confirmed transcript is translated again only if it differs (the usual case: it does not).
+  const lastTranslated = useRef("");
   const translate = useMutation({
-    mutationFn: (text: string) => {
-      const key = normalise(text);
-      if (early.current?.text === key) return early.current.result;
-      return translation.translate({ text: key, source, target });
-    },
+    mutationFn: (text: string) => translation.translate({ text, source, target }),
     onSuccess: (result, text) => {
       if (saveHistory) addHistory({ kind: "voice", sourceText: text, translatedText: result.text, source: result.source, target: result.target });
     },
   });
 
+  const translateOnce = (text: string) => {
+    const key = normalise(text);
+    if (!key || key === lastTranslated.current) return;
+    lastTranslated.current = key;
+    translate.mutate(key);
+  };
+
   const asr = useRealtimeAsr({
     gateway,
     language: source === AUTO_DETECT ? null : source,
     onLevel,
-    onDone: (transcript) => translate.mutate(transcript),
+    onDone: (transcript) => translateOnce(transcript),
   });
   const listening = asr.status === "listening";
   const busy = asr.status === "connecting" || asr.status === "finishing";
@@ -166,14 +169,11 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
           onPointerDown={() => prewarmLiveSpeech(gateway)}
           onFocus={() => prewarmLiveSpeech(gateway)}
           onClick={() => {
-            if (!listening) return asr.start();
-            const text = normalise(spoken);
-            early.current = null;
-            if (text) {
-              const result = translation.translate({ text, source, target });
-              result.catch(() => undefined); // the real request reports any error
-              early.current = { text, result };
+            if (!listening) {
+              lastTranslated.current = "";
+              return asr.start();
             }
+            translateOnce(spoken);
             asr.stop();
           }}
           disabled={busy || (!asrSupported && !listening)}

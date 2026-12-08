@@ -14,6 +14,12 @@ export const HISTORY_SETTLE_MS = 1500;
 // A timed-out request is not retried automatically: it already waited 15 s and may still be billed upstream.
 const RETRYABLE = new Set(["network", "server"]);
 const OFFLINE = new AppError("network", "You're offline.");
+const BUSY_RETRY_MS = 1000;
+
+/** Network and server failures, and the provider's brief "busy" (503), get one more try; our own 429s do not. */
+function isRetryable(error: AppError): boolean {
+  return RETRYABLE.has(error.kind) || (error.kind === "rate-limited" && error.status === 503);
+}
 
 export interface TranslateView {
   requestText: string;
@@ -40,7 +46,8 @@ export function useTranslate(): TranslateView {
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 10 * 60_000,
     placeholderData: keepPreviousData,
-    retry: (count, error) => count < 1 && RETRYABLE.has(toAppError(error).kind),
+    retry: (count, error) => count < 1 && isRetryable(toAppError(error)),
+    retryDelay: (_count, error) => (toAppError(error).status === 503 ? BUSY_RETRY_MS : 0),
   });
 
   const settled = query.isSuccess && !query.isPlaceholderData ? query.data : undefined;
