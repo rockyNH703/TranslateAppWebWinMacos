@@ -1,5 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
-import { createGateway, fromApiCode, gatewayError, toApiCode } from "@/services/gateway/gateway";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createGateway, fromApiCode, gatewayError, REQUEST_TIMEOUT_MS, toApiCode } from "@/services/gateway/gateway";
+
+beforeEach(() => sessionStorage.clear());
 import { createLiveTranslationService } from "@/services/translation/liveTranslationService";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -45,6 +47,78 @@ describe("gateway client", () => {
       return Promise.reject(new DOMException("The operation timed out.", "TimeoutError"));
     }) as unknown as typeof fetch;
     await expect(createGateway("http://gw.test", fetchImpl).token()).rejects.toMatchObject({ kind: "timeout" });
+  });
+
+  it("reuses a stored session after a reload instead of asking for a new one", async () => {
+    let sessions = 0;
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url.endsWith("/v1/session")) {
+        sessions += 1;
+        return json({ token: `tok${sessions}`, expires_in: 900 }, 201);
+      }
+      return json({ ok: true });
+    }) as unknown as typeof fetch;
+    await createGateway("http://gw.test", fetchImpl).fetch("/a");
+    await createGateway("http://gw.test", fetchImpl).fetch("/b"); // a new page load in the same tab
+    expect(sessions).toBe(1);
+    // A different gateway never receives that token.
+    await createGateway("http://other.test", fetchImpl).fetch("/c");
+    expect(sessions).toBe(2);
+  });
+
+  it("times out a hung request, keeps caller cancellations, and reports network failures as app errors", async () => {
+    vi.useFakeTimers();
+    try {
+      const hang = vi.fn((url: string, init?: RequestInit) =>
+        url.endsWith("/v1/session")
+          ? Promise.resolve(json({ token: "t", expires_in: 900 }, 201))
+          : new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))),
+      ) as unknown as typeof fetch;
+      const gateway = createGateway("http://gw.test", hang);
+      const pending = gateway.fetch("/slow");
+      const outcome = expect(pending).rejects.toMatchObject({ kind: "timeout" });
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+      await outcome;
+
+      const controller = new AbortController();
+      const cancelled = gateway.fetch("/slow", { signal: controller.signal });
+      const cancelOutcome = expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+      await vi.advanceTimersByTimeAsync(10);
+      controller.abort();
+      await cancelOutcome;
+    } finally {
+      vi.useRealTimers();
+    }
+    const offline = vi.fn(async (url: string) => {
+      if (url.endsWith("/v1/session")) return json({ token: "t", expires_in: 900 }, 201);
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    await expect(createGateway("http://gw.test", offline).fetch("/x")).rejects.toMatchObject({ kind: "network" });
+  });
+
+  it("does not drop a session that another request has just refreshed", async () => {
+    let sessions = 0;
+    let firstCall = true;
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/v1/session")) {
+        sessions += 1;
+        return json({ token: `tok${sessions}`, expires_in: 900 }, 201);
+      }
+      const auth = (init?.headers as Record<string, string>).Authorization;
+      if (auth === "Bearer tok1" && firstCall) {
+        firstCall = false;
+        return json({ error: { code: "token_expired" } }, 401);
+      }
+      return json({ ok: auth });
+    }) as unknown as typeof fetch;
+    const gateway = createGateway("http://gw.test", fetchImpl);
+    expect(await (await gateway.fetch("/a")).json()).toEqual({ ok: "Bearer tok2" });
+    expect(await (await gateway.fetch("/b")).json()).toEqual({ ok: "Bearer tok2" });
+    expect(sessions).toBe(2);
+  });
+
+  it("names unsupported languages in the error kind", async () => {
+    expect(await gatewayError(json({ error: { code: "unsupported_language" } }, 400))).toMatchObject({ kind: "unsupported-language" });
   });
 
   it("reports a non-JSON session answer as an invalid response", async () => {

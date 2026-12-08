@@ -12,33 +12,15 @@ import { languageName } from "@/features/languages/languages";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { copyTranslation } from "@/features/translate/copyTranslation";
 import { LanguageBar } from "@/features/translate/LanguageBar";
-import { type LiveAsrError, useRealtimeAsr } from "@/features/voice/useRealtimeAsr";
+import { ASR_ERRORS, prewarmLiveSpeech, useAsrSupports } from "@/features/voice/liveSpeech";
+import { useRealtimeAsr } from "@/features/voice/useRealtimeAsr";
 import { useSpeak } from "@/hooks/useSpeak";
 import { cn } from "@/lib/utils";
-import { os, runtime } from "@/platform/platform";
 import { userMessageFor } from "@/services/errors";
 import type { Gateway } from "@/services/gateway/gateway";
 import { AUTO_DETECT } from "@/services/translation/types";
 
 const BAR_COUNT = 32;
-
-const ERRORS: Record<LiveAsrError, { title: string; body: string }> = {
-  denied: {
-    title: "Microphone access is off",
-    body:
-      runtime === "desktop" && os === "windows"
-        ? "Turn on microphone access for desktop apps in Windows Settings > Privacy & security > Microphone."
-        : runtime === "desktop" && os === "macos"
-          ? "Allow Verba in System Settings > Privacy & Security > Microphone."
-          : "Allow microphone access for this site from the icon in the address bar.",
-  },
-  "no-device": { title: "No microphone found", body: "Connect a microphone or headset, then try again." },
-  unsupported: { title: "Live speech isn't available here", body: "This browser can't stream audio. Type your text instead." },
-  failed: { title: "The microphone couldn't start", body: "It may be in use by another app. Close it and try again." },
-  busy: { title: "Speech recognition is busy", body: "All live sessions are in use right now. Try again in a moment." },
-  network: { title: "Connection lost", body: "The speech service disconnected. Check your connection and try again." },
-  unauthorized: { title: "Session problem", body: "Your session ended. Try again; Verba will start a new one." },
-};
 
 export function LiveVoice({ gateway }: { gateway: Gateway }) {
   const { translation } = useServices();
@@ -73,9 +55,13 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
   const listening = asr.status === "listening";
   const busy = asr.status === "connecting" || asr.status === "finishing";
   const spoken = [...asr.finals, asr.partial].filter(Boolean).join(" ");
+  // The last transcript stays on screen (it is what the translation below belongs to) until new words arrive.
+  const previous = spoken ? "" : (translate.variables ?? "");
+  const asrSupported = useAsrSupports(source);
 
   let status: string;
-  if (asr.status === "connecting") status = "Connecting to live speech…";
+  if (!asrSupported && !listening && !busy) status = `Live speech isn't available in ${languageName(source)} yet. Pick another language or type instead.`;
+  else if (asr.status === "connecting") status = "Starting the microphone…";
   else if (listening) status = "Listening. Words appear as you speak; tap stop when you're done.";
   else if (asr.status === "finishing") status = "Finishing the last words…";
   else if (translate.isPending) status = "Translating…";
@@ -95,6 +81,10 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
         {spoken ? (
           <p className="text-[1.625rem] leading-snug font-medium text-balance md:text-[1.875rem]">
             {asr.finals.join(" ")} <span className="text-muted-foreground">{asr.partial}</span>
+          </p>
+        ) : previous ? (
+          <p className={cn("text-[1.625rem] leading-snug font-medium text-balance md:text-[1.875rem]", (listening || busy) && "text-muted-foreground")}>
+            {previous}
           </p>
         ) : (
           <p className="text-[1.625rem] leading-snug text-muted-foreground md:text-[1.875rem]">{listening ? "Listening…" : "Say something to translate"}</p>
@@ -136,8 +126,8 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
         <div role="alert" className="flex items-start gap-3 rounded-card border border-border bg-card p-5 shadow-card">
           <MicOffIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand-strong" />
           <div className="flex flex-col gap-1">
-            <p className="font-medium">{ERRORS[asr.error].title}</p>
-            <p className="text-sm text-muted-foreground">{ERRORS[asr.error].body}</p>
+            <p className="font-medium">{ASR_ERRORS[asr.error].title}</p>
+            <p className="text-sm text-muted-foreground">{ASR_ERRORS[asr.error].body}</p>
           </div>
         </div>
       )}
@@ -164,14 +154,11 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
         </Button>
         <button
           type="button"
-          onClick={() => {
-            if (listening) asr.stop();
-            else {
-              translate.reset();
-              void asr.start();
-            }
-          }}
-          disabled={busy}
+          onPointerEnter={() => prewarmLiveSpeech(gateway)}
+          onPointerDown={() => prewarmLiveSpeech(gateway)}
+          onFocus={() => prewarmLiveSpeech(gateway)}
+          onClick={() => (listening ? asr.stop() : asr.start())}
+          disabled={busy || (!asrSupported && !listening)}
           aria-label={listening ? "Stop listening" : "Start listening"}
           aria-pressed={listening}
           className={cn(

@@ -38,11 +38,11 @@ plain user messages; per-IP rate limits and hourly spend budgets (persisted in P
 ## 4. Features (web = reference behaviour)
 | Feature | Behaviour | Web status |
 |---|---|---|
-| Text translation | debounced as you type, Ctrl+Enter now; swap; auto-detect source | **done, live in prod** |
-| Language picker | popular + all, search; live mode filtered to gateway languages | done |
-| Voice (live speech) | mic → live partial transcript → stop → translation | **done, live in prod** (browser-verified) |
-| Listen (TTS) | gateway voice, system voice fallback; speech rate setting | done (API verified in prod; UI click not yet checked in prod) |
-| Conversation | two speakers, each a language, turns translated to the other | **typed turns only — voice turns NOT wired** (mic disabled) |
+| Text translation | translates 250 ms after typing stops (150 ms after a finished word), Ctrl+Enter now; superseded requests cancelled; swap; auto-detect source; offline shows a clear state and resumes on reconnect; note at the 5,000-character limit; every gateway call times out at 35 s | **done, live in prod** |
+| Language picker | popular + all, search; live mode filtered to gateway languages (list cached on the device, refreshed in the background) | done |
+| Voice (live speech) | mic → live partial transcript → stop → translation; mic, worklet and socket start in parallel (audio queued until `ready`); 10 s connect timeout; hidden tab stops and delivers; a dropped session still translates what was heard; mic disabled with a reason for languages without ASR | **done, live in prod** (browser-verified); parallel start / leak fixes unit-tested, not yet measured in prod |
+| Listen (TTS) | gateway voice, system voice fallback; speech rate setting; one clip at a time app-wide (a double click costs one request); last 20 clips replay from memory without a request | done (browser-verified in prod) |
+| Conversation | two speakers, each a language, turns translated to the other; typed or spoken (live speech in the active speaker's language, one mic at a time) | done in live mode (unit-tested; not yet checked in prod); demo mode keeps the mic disabled |
 | History | automatic, grouped by day, max 300, clear all | done (device only) |
 | Saved phrases | star from the ink card, max 500 | done (device only) |
 | Settings | theme, speech rate, save-history toggle, shortcuts | done |
@@ -51,13 +51,13 @@ plain user messages; per-IP rate limits and hourly spend budgets (persisted in P
 
 ## 5. Key user workflows
 1. Open app → type → translation appears → Listen / Copy / Save. 2. Voice tab → tap mic (permission prompt) → speak →
-words appear live → stop → translation. 3. Conversation → set both languages → each person types (voice later) →
+words appear live → stop → translation. 3. Conversation → set both languages → each person types or speaks →
 alternating translated bubbles. 4. History/Saved → revisit, copy, listen, delete.
 
 ## 6. Status (2026-12-08) — update rows, do not append duplicates
 | Area | Done | In progress / pending | Blocked on owner |
 |---|---|---|---|
-| Web | live in production (quick-tunnel URL in `/opt/translateapp/PUBLIC_URL`); CI green | **finalize web**: Conversation voice turns; UI check of Listen in prod; detected-language display | — |
+| Web | live in production (quick-tunnel URL in `/opt/translateapp/PUBLIC_URL`); CI green | **finalize web**: prod check of Conversation voice turns; UI check of Listen in prod; detected-language display | — |
 | Gateway | live; 61 tests incl. real Postgres; security reviewed (5 rounds); CI green | — | stable hostname (named tunnel), alert destination |
 | Windows | exe + NSIS installer built and tested against a local gateway | production build after web is final + stable hostname | code-signing certificate |
 | macOS | code shared with Windows | build after web is final | a Mac, Apple Developer ID |
@@ -72,7 +72,6 @@ alternating translated bubbles. 4. History/Saved → revisit, copy, listen, dele
 - Glossa-based design rebuilt from public material (not the paid kit).
 
 ## 8. Known issues and limitations
-- Conversation voice turns not implemented on web (mic disabled).
 - OllaLink returns no detected source language: auto-detected translations show "auto".
 - Production address is a Cloudflare quick tunnel: it changes on tunnel/VM restart (web follows it; desktop/mobile cannot).
 - Only 13 languages translatable (provider limit); the 104-language catalogue is filtered in live mode.

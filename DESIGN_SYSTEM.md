@@ -67,7 +67,7 @@ vermilion. Soft card shadow from `--shadow-color`. Icons: Lucide, 1.75 stroke.
 |---|---|---|
 | `/` | Translate | type → debounced live translation into the ink card; swap; language picker (filtered to gateway-supported languages in live mode); Listen/Copy/Save; quick tiles (Conversation, Voice, History); Recent list; Ctrl+Enter translates now |
 | `/voice` | Voice (live speech) | big ink mic button (pulses while listening); live transcript with partial words; stop → translation in ink card; waveform bars; clear error cards (mic denied, no device, busy, connection lost) |
-| `/conversation` | Conversation | two speakers ("You"/"They"), each with a language; typed turns translated into the other language; **voice turns not wired yet** (mic disabled — see PROJECT_SPEC) |
+| `/conversation` | Conversation | two speakers ("You"/"They"), each with a language; typed or spoken turns translated into the other language; the composer mic listens in the active speaker's language (live partial line above the input, speaker and languages locked while listening; disabled in demo mode) |
 | `/history` | History | grouped by day, kind icons (text/voice/conversation), clear all (confirm), max 300 |
 | `/saved` | Saved phrases | starred translations, Listen/Copy/remove, max 500 |
 | `/settings` | Settings | theme, speech rate, save history toggle, keyboard shortcuts list |

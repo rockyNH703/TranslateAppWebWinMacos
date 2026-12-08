@@ -2,7 +2,14 @@ import { create } from "zustand";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { MAX_INPUT_CHARS } from "@/services/translation/types";
 
-export const TYPING_DEBOUNCE_MS = 400;
+/**
+ * Pause before typing triggers a translation. Short enough to feel live, long enough that a fast typist (about one
+ * key per 150-200 ms) does not send a request per keystroke; superseded requests are cancelled. A finished word or
+ * sentence (space, punctuation, new line) translates sooner.
+ */
+export const TYPING_DEBOUNCE_MS = 250;
+export const WORD_END_DEBOUNCE_MS = 150;
+const WORD_END = /[\s.,!?;:。、！？]$/u;
 
 /**
  * Session-only state of the translate screen. The text survives navigation between pages but is not written to
@@ -35,7 +42,8 @@ export const useTranslatorStore = create<TranslatorState>()((set, get) => ({
       return;
     }
     if (useSettingsStore.getState().autoTranslate) {
-      typingTimer = setTimeout(() => set({ requestText: get().input.trim() }), TYPING_DEBOUNCE_MS);
+      const delay = WORD_END.test(input) ? WORD_END_DEBOUNCE_MS : TYPING_DEBOUNCE_MS;
+      typingTimer = setTimeout(() => set({ requestText: get().input.trim() }), delay);
     }
   },
   replaceInput: (text) => {

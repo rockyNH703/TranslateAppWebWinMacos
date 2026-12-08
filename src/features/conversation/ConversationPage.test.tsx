@@ -1,7 +1,9 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import ConversationPage from "@/features/conversation/ConversationPage";
+import { useConversationStore } from "@/features/conversation/conversationStore";
+import { FakeSocket, fakeGateway, installLiveSpeechFakes, uninstallLiveSpeechFakes } from "@/features/voice/fakeLiveSpeech";
 import { useHistoryStore } from "@/features/history/historyStore";
 import { AppError } from "@/services/errors";
 import { createMockTranslationService } from "@/services/translation/mockTranslationService";
@@ -32,5 +34,49 @@ describe("Conversation page", () => {
     expect(await screen.findByText(/took too long/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Retry/ }));
     expect(await screen.findByText("Buenos días")).toBeInTheDocument();
+  });
+
+  describe("voice turns (live mode)", () => {
+    afterEach(uninstallLiveSpeechFakes);
+
+    it("adds a spoken turn exactly like a typed one and translates it", async () => {
+      const mic = installLiveSpeechFakes();
+      const user = userEvent.setup();
+      renderWithProviders(<ConversationPage />, { path: "/conversation", services: testServices({ gateway: fakeGateway() }) });
+
+      await user.click(await screen.findByRole("button", { name: "Speak as you in English" }));
+      mic.grant();
+      await act(async () => {});
+      const socket = FakeSocket.instances[0];
+      expect(socket.url).toContain("?language=en");
+      act(() => socket.ready());
+      act(() => socket.receive({ type: "partial", text: "Hel" }));
+      expect(screen.getByText("Hel")).toBeInTheDocument();
+      // One microphone at a time: the speaker and languages are locked while it listens.
+      expect(screen.getByRole("radio", { name: /Them/ })).toBeDisabled();
+
+      act(() => socket.receive({ type: "final", text: "Hello" }));
+      await user.click(screen.getByRole("button", { name: "Stop and translate" }));
+      expect(mic.track.stop).toHaveBeenCalled();
+      act(() => socket.receive({ type: "committed" }));
+
+      expect(await screen.findByText("Hola")).toBeInTheDocument();
+      expect(useConversationStore.getState().turns).toMatchObject([{ speaker: "me", text: "Hello", from: "en", to: "es", status: "done" }]);
+      expect(useHistoryStore.getState().entries.map((e) => e.kind)).toEqual(["conversation"]);
+      expect(screen.getByRole("radio", { name: /Them/ })).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("disables the microphone, with the reason, for a language without speech recognition", async () => {
+      installLiveSpeechFakes();
+      useConversationStore.setState({ languages: { me: "de", them: "es" } });
+      renderWithProviders(<ConversationPage />, { path: "/conversation", services: testServices({ gateway: fakeGateway(["es"]) }) });
+      expect(await screen.findByText(/Live speech isn't available in German/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Speak as you in German" })).toBeDisabled();
+    });
+
+    it("names each language button by its visible text", () => {
+      renderWithProviders(<ConversationPage />, { path: "/conversation" });
+      expect(screen.getByRole("button", { name: "You English, change language" })).toBeInTheDocument();
+    });
   });
 });

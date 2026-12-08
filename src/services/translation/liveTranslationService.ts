@@ -23,7 +23,13 @@ export function createLiveTranslationService(gateway: Gateway | null): Translati
         signal: request.signal,
       });
       if (!response.ok) throw await gatewayError(response);
-      const data = (await response.json()) as { translation?: unknown; source?: unknown };
+      let data: { translation?: unknown; source?: unknown };
+      try {
+        data = (await response.json()) as typeof data;
+      } catch (cause) {
+        if (request.signal?.aborted) throw cause;
+        throw new AppError("invalid-response", "The gateway sent an unexpected answer.", { cause });
+      }
       if (typeof data.translation !== "string") throw new AppError("invalid-response", "The gateway sent an unexpected answer.");
       return {
         text: data.translation,

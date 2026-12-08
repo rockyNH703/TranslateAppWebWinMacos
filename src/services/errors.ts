@@ -4,6 +4,7 @@ export type AppErrorKind =
   | "aborted"
   | "unavailable"
   | "invalid-request"
+  | "unsupported-language"
   | "invalid-response"
   | "rate-limited"
   | "server"
@@ -42,10 +43,11 @@ const FRIENDLY: Record<AppErrorKind, string> = {
   aborted: "The request was cancelled.",
   unavailable: "The translation service isn't connected yet.",
   "invalid-request": "That request couldn't be translated. Try shorter or different text.",
+  "unsupported-language": "That language isn't available for this yet. Pick another language.",
   "invalid-response": "The service sent an answer we couldn't read. Try again.",
   "rate-limited": "Too many requests in a short time. Wait a moment and try again.",
   server: "The translation service had a problem. Try again in a moment.",
-  "permission-denied": "Permission was denied.",
+  "permission-denied": "Your session couldn't be confirmed. Reload the page and try again.",
   unknown: "Something went wrong. Try again.",
 };
 

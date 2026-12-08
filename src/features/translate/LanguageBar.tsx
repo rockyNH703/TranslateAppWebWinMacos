@@ -38,8 +38,6 @@ export function LanguageBar({ onSwap, detected, className }: LanguageBarProps) {
   const [turns, setTurns] = useState(0);
   const canSwap = source !== AUTO_DETECT || Boolean(detected);
 
-  const sourceLabel = source === AUTO_DETECT ? (detected ? `${languageName(detected)} (detected)` : "Detect language") : languageName(source);
-
   return (
     <div
       className={cn(
@@ -50,11 +48,13 @@ export function LanguageBar({ onSwap, detected, className }: LanguageBarProps) {
       <button
         type="button"
         onClick={() => setPicker("source")}
-        aria-label={`Translate from: ${sourceLabel}. Change language`}
         className="flex h-full min-w-0 items-center justify-center gap-2 rounded-full px-3 font-medium transition-colors hover:bg-muted"
       >
+        {/* The accessible name keeps the visible words (WCAG 2.5.3 label in name); context is screen-reader only. */}
+        <span className="sr-only">Translate from: </span>
         <span className="truncate">{source === AUTO_DETECT ? (detected ? languageName(detected) : "Detect language") : languageName(source)}</span>
         <LangTag code={source === AUTO_DETECT && detected ? detected : source} />
+        <span className="sr-only">. Change language</span>
       </button>
 
       <Tooltip>
@@ -83,11 +83,12 @@ export function LanguageBar({ onSwap, detected, className }: LanguageBarProps) {
       <button
         type="button"
         onClick={() => setPicker("target")}
-        aria-label={`Translate into: ${languageName(target)}. Change language`}
         className="flex h-full min-w-0 items-center justify-center gap-2 rounded-full px-3 font-medium transition-colors hover:bg-muted"
       >
+        <span className="sr-only">Translate into: </span>
         <span className="truncate">{languageName(target)}</span>
         <LangTag code={target} />
+        <span className="sr-only">. Change language</span>
       </button>
 
       {pickerLoaded && (

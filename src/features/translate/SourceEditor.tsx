@@ -24,6 +24,7 @@ export function SourceEditor({ source, detected, textareaRef }: SourceEditorProp
   const autoTranslate = useSettingsStore((s) => s.autoTranslate);
   const label = source === AUTO_DETECT ? "Detect language" : languageName(source);
   const nearLimit = input.length > MAX_INPUT_CHARS * 0.9;
+  const atLimit = input.length >= MAX_INPUT_CHARS;
 
   return (
     <section
@@ -57,6 +58,9 @@ export function SourceEditor({ source, detected, textareaRef }: SourceEditorProp
         <span id="char-count" className={nearLimit ? "font-mono text-xs text-brand-strong" : "font-mono text-xs text-muted-foreground"}>
           <span className="sr-only">Characters used: </span>
           {numberFormat.format(input.length)} / {numberFormat.format(MAX_INPUT_CHARS)}
+        </span>
+        <span role="status" className="text-xs text-brand-strong">
+          {atLimit && "Limit reached: text past this point isn't translated."}
         </span>
         <span className="ml-auto flex items-center gap-1">
           <Tooltip>

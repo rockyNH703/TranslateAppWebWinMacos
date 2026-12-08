@@ -1,9 +1,10 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { lazy, Suspense, useState } from "react";
-import { Link, Route, Switch } from "wouter";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Link, Route, Switch, useLocation } from "wouter";
 import { type AppServices, createDefaultServices, createQueryClient, ServicesContext } from "@/app/services";
 import { useApplyTheme } from "@/app/useApplyTheme";
 import { AppShell } from "@/components/AppShell";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,12 +12,35 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import TranslatePage from "@/features/translate/TranslatePage";
 
-// The translate screen ships in the main bundle; everything else loads on first visit.
-const ConversationPage = lazy(() => import("@/features/conversation/ConversationPage"));
-const VoicePage = lazy(() => import("@/features/voice/VoicePage"));
-const HistoryPage = lazy(() => import("@/features/history/HistoryPage"));
-const SavedPage = lazy(() => import("@/features/saved/SavedPage"));
-const SettingsPage = lazy(() => import("@/features/settings/SettingsPage"));
+// The translate screen ships in the main bundle; the rest is split out and fetched while the browser is idle after
+// the first paint, so moving between screens never waits on the network (and an open tab survives a deploy).
+const PAGE_LOADERS = {
+  conversation: () => import("@/features/conversation/ConversationPage"),
+  voice: () => import("@/features/voice/VoicePage"),
+  history: () => import("@/features/history/HistoryPage"),
+  saved: () => import("@/features/saved/SavedPage"),
+  settings: () => import("@/features/settings/SettingsPage"),
+  picker: () => import("@/features/languages/LanguagePicker"),
+};
+const ConversationPage = lazy(PAGE_LOADERS.conversation);
+const VoicePage = lazy(PAGE_LOADERS.voice);
+const HistoryPage = lazy(PAGE_LOADERS.history);
+const SavedPage = lazy(PAGE_LOADERS.saved);
+const SettingsPage = lazy(PAGE_LOADERS.settings);
+
+const IDLE_PREFETCH_TIMEOUT_MS = 2000;
+
+function usePrefetchScreens() {
+  useEffect(() => {
+    const run = () => Object.values(PAGE_LOADERS).forEach((load) => void load().catch(() => undefined));
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(run, { timeout: IDLE_PREFETCH_TIMEOUT_MS });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(run, IDLE_PREFETCH_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+}
 
 function PageFallback() {
   return (
@@ -49,19 +73,24 @@ function ThemeSync() {
 }
 
 export function AppRoutes() {
+  const [location] = useLocation();
+  usePrefetchScreens();
   return (
     <AppShell>
-      <Suspense fallback={<PageFallback />}>
-        <Switch>
-          <Route path="/" component={TranslatePage} />
-          <Route path="/conversation" component={ConversationPage} />
-          <Route path="/voice" component={VoicePage} />
-          <Route path="/history" component={HistoryPage} />
-          <Route path="/saved" component={SavedPage} />
-          <Route path="/settings" component={SettingsPage} />
-          <Route component={NotFound} />
-        </Switch>
-      </Suspense>
+      {/* Keyed by path: moving to another screen clears a crashed one. */}
+      <ErrorBoundary key={location}>
+        <Suspense fallback={<PageFallback />}>
+          <Switch>
+            <Route path="/" component={TranslatePage} />
+            <Route path="/conversation" component={ConversationPage} />
+            <Route path="/voice" component={VoicePage} />
+            <Route path="/history" component={HistoryPage} />
+            <Route path="/saved" component={SavedPage} />
+            <Route path="/settings" component={SettingsPage} />
+            <Route component={NotFound} />
+          </Switch>
+        </Suspense>
+      </ErrorBoundary>
     </AppShell>
   );
 }

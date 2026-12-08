@@ -35,7 +35,7 @@ function statusError(status: number): AppError {
 }
 
 /** Links an outer signal and a timeout into one controller (AbortSignal.any is missing in Safari 16). */
-function linkSignals(outer: AbortSignal | undefined, timeoutMs: number) {
+export function linkSignals(outer: AbortSignal | undefined, timeoutMs: number) {
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {

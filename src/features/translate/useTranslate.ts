@@ -5,13 +5,14 @@ import { useServices } from "@/app/services";
 import { type NewHistoryEntry, useHistoryStore } from "@/features/history/historyStore";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { useTranslatorStore } from "@/features/translate/translatorStore";
-import { toAppError } from "@/services/errors";
+import { AppError, toAppError } from "@/services/errors";
 import type { TranslateResult } from "@/services/translation/types";
 
 /** A translation counts as "kept" (and goes to history) once the text has rested this long. */
 export const HISTORY_SETTLE_MS = 1500;
 
 const RETRYABLE = new Set(["network", "timeout", "server"]);
+const OFFLINE = new AppError("network", "You're offline.");
 
 export interface TranslateView {
   requestText: string;
@@ -70,12 +71,15 @@ export function useTranslate(): TranslateView {
   );
 
   const hasRequest = requestText.length > 0;
+  // Offline, TanStack Query parks the request (and resumes it when the connection returns): say so instead of
+  // showing an endless "Translating…".
+  const waitingForNetwork = hasRequest && query.fetchStatus === "paused" && (query.isPending || query.isPlaceholderData);
   return {
     requestText,
     result: hasRequest ? query.data : undefined,
-    isStale: hasRequest && query.isPlaceholderData,
-    isLoading: hasRequest && query.isPending,
-    error: hasRequest && query.isError ? query.error : null,
+    isStale: hasRequest && query.isPlaceholderData && !waitingForNetwork,
+    isLoading: hasRequest && query.isPending && !waitingForNetwork,
+    error: waitingForNetwork ? OFFLINE : hasRequest && query.isError ? query.error : null,
     retry: () => void query.refetch(),
   };
 }

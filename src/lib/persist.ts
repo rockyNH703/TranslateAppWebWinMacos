@@ -10,12 +10,28 @@ function memoryStorage(): StateStorage {
   };
 }
 
+let warnedQuota = false;
+
 function resolveStorage(): StateStorage {
   try {
     const probe = "__verba_probe__";
-    window.localStorage.setItem(probe, probe);
-    window.localStorage.removeItem(probe);
-    return window.localStorage;
+    const storage = window.localStorage;
+    storage.setItem(probe, probe);
+    storage.removeItem(probe);
+    return {
+      getItem: (key) => storage.getItem(key),
+      // A full quota (300 history + 500 saved entries of up to 5,000 characters can reach it) must not throw out of
+      // a store update: the in-memory state stays correct and the next smaller write succeeds.
+      setItem: (key, value) => {
+        try {
+          storage.setItem(key, value);
+        } catch (error) {
+          if (!warnedQuota) console.warn("Verba could not save to this browser's storage", error);
+          warnedQuota = true;
+        }
+      },
+      removeItem: (key) => storage.removeItem(key),
+    };
   } catch {
     return memoryStorage();
   }

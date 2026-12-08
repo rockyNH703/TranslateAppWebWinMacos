@@ -1,4 +1,4 @@
-import { ArrowLeftRightIcon, MessagesSquareIcon, MicIcon, RotateCcwIcon, SendHorizontalIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftRightIcon, MessagesSquareIcon, MicIcon, MicOffIcon, RotateCcwIcon, SendHorizontalIcon, SquareIcon, Trash2Icon } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useServices } from "@/app/services";
@@ -15,6 +15,8 @@ import { useHistoryStore } from "@/features/history/historyStore";
 import { LanguagePicker } from "@/features/languages/LanguagePicker";
 import { languageName } from "@/features/languages/languages";
 import { useSettingsStore } from "@/features/settings/settingsStore";
+import { ASR_ERRORS, prewarmLiveSpeech, useAsrSupports } from "@/features/voice/liveSpeech";
+import { useRealtimeAsr } from "@/features/voice/useRealtimeAsr";
 import { cn } from "@/lib/utils";
 import { userMessageFor } from "@/services/errors";
 
@@ -65,7 +67,7 @@ function TurnBubble({ turn, onRetry }: { turn: Turn; onRetry: (turn: Turn) => vo
 }
 
 export default function ConversationPage() {
-  const { translation } = useServices();
+  const { translation, gateway } = useServices();
   const { languages, turns } = useConversationStore(useShallow((s) => ({ languages: s.languages, turns: s.turns })));
   const store = useConversationStore.getState();
   const saveHistory = useSettingsStore((s) => s.saveHistory);
@@ -89,15 +91,32 @@ export default function ConversationPage() {
     requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "end" }));
   };
 
+  /** Typed and spoken turns take the same path: add, translate, then hand the turn to the other person. */
+  const addTurn = (who: Speaker, text: string) => {
+    void runTurn(store.addTurn(who, text));
+    // Face-to-face turns alternate; the switch stays visible to override.
+    setSpeaker(who === "me" ? "them" : "me");
+  };
+
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     const text = draft.trim();
     if (!text) return;
     setDraft("");
-    void runTurn(store.addTurn(speaker, text));
-    // Face-to-face turns alternate; the switch stays visible to override.
-    setSpeaker((s) => (s === "me" ? "them" : "me"));
+    addTurn(speaker, text);
   };
+
+  // One recogniser for the page, so only one microphone can be live; it listens in the active speaker's language.
+  const voiceSpeaker = useRef<Speaker>(speaker);
+  const asr = useRealtimeAsr({ gateway, language: languages[speaker], onDone: (text) => addTurn(voiceSpeaker.current, text) });
+  const listening = asr.status === "listening";
+  const voiceActive = listening || asr.status === "connecting" || asr.status === "finishing";
+  const asrSupported = useAsrSupports(languages[speaker]);
+  const voiceText = [...asr.finals, asr.partial].filter(Boolean).join(" ");
+  let voiceStatus = "";
+  if (asr.status === "connecting") voiceStatus = "Starting the microphone…";
+  else if (listening) voiceStatus = `Listening in ${languageName(languages[speaker])}. Tap stop when ${speaker === "me" ? "you're" : "they're"} done.`;
+  else if (asr.status === "finishing") voiceStatus = "Finishing the last words…";
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) send(event);
@@ -129,20 +148,22 @@ export default function ConversationPage() {
             key={who}
             type="button"
             onClick={() => setPicker(who)}
-            aria-label={`${WHO[who]} speak ${languageName(languages[who])}. Change language`}
+            disabled={voiceActive}
             className={cn(
-              "flex min-w-0 items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left shadow-card hover:bg-muted",
+              "flex min-w-0 items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left shadow-card hover:bg-muted disabled:opacity-60",
               index === 1 && "col-start-3",
             )}
           >
             <LangTag code={languages[who]} active={who === speaker} />
             <span className="min-w-0">
-              <span className="block text-xs text-muted-foreground">{WHO[who]}</span>
+              {/* The accessible name is the visible words plus screen-reader-only context (WCAG 2.5.3 label in name). */}
+              <span className="block text-xs text-muted-foreground">{WHO[who]}</span>{" "}
               <span className="block truncate font-medium">{languageName(languages[who])}</span>
+              <span className="sr-only">, change language</span>
             </span>
           </button>
         ))}
-        <Button size="icon" aria-label="Swap the two languages" onClick={store.swapLanguages} className="col-start-2 row-start-1">
+        <Button size="icon" aria-label="Swap the two languages" onClick={store.swapLanguages} disabled={voiceActive} className="col-start-2 row-start-1">
           <ArrowLeftRightIcon aria-hidden="true" />
         </Button>
       </div>
@@ -155,7 +176,7 @@ export default function ConversationPage() {
             </EmptyMedia>
             <EmptyTitle>Start a conversation</EmptyTitle>
             <EmptyDescription>
-              Type what each person says. The speaker switches after every message, and you can change it any time.
+              {gateway ? "Type or speak" : "Type"} what each person says. The speaker switches after every message, and you can change it any time.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -176,6 +197,7 @@ export default function ConversationPage() {
           type="single"
           value={speaker}
           onValueChange={(v) => v && setSpeaker(v as Speaker)}
+          disabled={voiceActive}
           aria-label="Who is speaking"
           className="flex gap-1 self-start rounded-full bg-muted p-1"
         >
@@ -185,6 +207,31 @@ export default function ConversationPage() {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
+        {voiceActive && (
+          <p aria-live="polite" lang={languages[speaker]} className="px-1 text-[0.9375rem] leading-snug font-medium">
+            {voiceText ? (
+              <>
+                {asr.finals.join(" ")} <span className="text-muted-foreground">{asr.partial}</span>
+              </>
+            ) : (
+              <span className="font-normal text-muted-foreground">{voiceStatus}</span>
+            )}
+          </p>
+        )}
+        {asr.status === "error" && asr.error && (
+          <div role="alert" className="flex items-start gap-2 px-1 text-sm">
+            <MicOffIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-strong" />
+            <p>
+              <span className="font-medium">{ASR_ERRORS[asr.error].title}.</span>{" "}
+              <span className="text-muted-foreground">{ASR_ERRORS[asr.error].body}</span>
+            </p>
+          </div>
+        )}
+        {gateway && !asrSupported && !voiceActive && (
+          <p className="px-1 text-xs text-muted-foreground">
+            Live speech isn't available in {languageName(languages[speaker])} yet. Type this message instead.
+          </p>
+        )}
         <div className="flex items-end gap-2">
           <label htmlFor={inputId} className="sr-only">
             Message from {WHO[speaker].toLowerCase()} in {languageName(languages[speaker])}
@@ -200,16 +247,38 @@ export default function ConversationPage() {
             placeholder={`${speaker === "me" ? "You say" : "They say"}, in ${languageName(languages[speaker])}`}
             className="max-h-40 min-h-11 flex-1 resize-none rounded-2xl bg-muted px-4 py-2.5 outline-none field-sizing-content placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/40"
           />
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span>
-                <Button type="button" variant="outline" size="icon" disabled aria-label="Speak a message (needs the speech API)">
-                  <MicIcon aria-hidden="true" />
-                </Button>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>Voice turns arrive with the speech API</TooltipContent>
-          </Tooltip>
+          {gateway ? (
+            <Button
+              type="button"
+              variant={listening ? "brand" : "outline"}
+              size="icon"
+              disabled={asr.status === "connecting" || asr.status === "finishing" || (!asrSupported && !listening)}
+              aria-label={listening ? "Stop and translate" : `Speak as ${WHO[speaker].toLowerCase()} in ${languageName(languages[speaker])}`}
+              aria-pressed={listening}
+              onPointerEnter={() => prewarmLiveSpeech(gateway)}
+              onPointerDown={() => prewarmLiveSpeech(gateway)}
+              onFocus={() => prewarmLiveSpeech(gateway)}
+              onClick={() => {
+                if (listening) return asr.stop();
+                voiceSpeaker.current = speaker;
+                asr.start();
+              }}
+              className={cn(listening && "pulse-ring")}
+            >
+              {listening ? <SquareIcon aria-hidden="true" className="fill-current" /> : <MicIcon aria-hidden="true" />}
+            </Button>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span>
+                  <Button type="button" variant="outline" size="icon" disabled aria-label="Speak a message (needs the speech API)">
+                    <MicIcon aria-hidden="true" />
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>Voice turns arrive with the speech API</TooltipContent>
+            </Tooltip>
+          )}
           <Button type="submit" size="icon" aria-label="Send and translate" disabled={!draft.trim()}>
             <SendHorizontalIcon aria-hidden="true" />
           </Button>

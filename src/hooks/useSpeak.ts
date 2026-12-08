@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useId } from "react";
 import { toast } from "sonner";
 import { useServices } from "@/app/services";
 import { useSettingsStore } from "@/features/settings/settingsStore";
@@ -7,24 +7,54 @@ import { isAbortError, userMessageFor } from "@/services/errors";
 import { gatewayError, toApiCode } from "@/services/gateway/gateway";
 import { findVoice, speak, stopSpeaking } from "@/services/speech/textToSpeech";
 
-let current: { audio: HTMLAudioElement; url: string; controller: AbortController } | null = null;
+/** The one clip playing (or loading) app-wide: a second Listen never overlaps the first. */
+let active: { key: string; owner: string; controller: AbortController; audio?: HTMLAudioElement } | null = null;
+
+/** Recently spoken clips by language + text: a repeated Listen plays at once and costs no request. */
+const MAX_CLIPS = 20;
+const clips = new Map<string, string>();
+
+function rememberClip(key: string, url: string): void {
+  clips.delete(key);
+  clips.set(key, url);
+  while (clips.size > MAX_CLIPS) {
+    const [oldest, oldUrl] = clips.entries().next().value as [string, string];
+    clips.delete(oldest);
+    URL.revokeObjectURL(oldUrl);
+  }
+}
 
 function stopGatewayAudio(): void {
-  if (!current) return;
-  current.controller.abort();
-  current.audio.pause();
-  URL.revokeObjectURL(current.url);
-  current = null;
+  if (!active) return;
+  active.controller.abort();
+  active.audio?.pause();
+  active = null;
+}
+
+/** Test hook: forget cached clips and the active clip. */
+export function resetSpeechCache(): void {
+  stopGatewayAudio();
+  for (const url of clips.values()) URL.revokeObjectURL(url);
+  clips.clear();
 }
 
 /**
- * Speaks text: OllaLink voices through the gateway in live mode (Gradium Phonon, Paradee, Maya, VoxCPM2 by
- * language), falling back to the system's voices when the gateway cannot speak it.
+ * Speaks text: the provider's voices through the gateway in live mode, falling back to the system's voices when
+ * the gateway cannot speak it.
  */
 export function useSpeak() {
   const { gateway } = useServices();
   const voices = useSpeechVoices();
   const rate = useSettingsStore((s) => s.speechRate);
+  const owner = useId();
+
+  // Leaving the screen that started a clip stops it.
+  useEffect(
+    () => () => {
+      if (active?.owner === owner) stopGatewayAudio();
+    },
+    [owner],
+  );
 
   const speakLocal = useCallback(
     (text: string, lang: string) => {
@@ -40,31 +70,49 @@ export function useSpeak() {
 
   const speakText = useCallback(
     async (text: string, lang: string) => {
+      const key = `${toApiCode(lang)}\n${text}`;
+      // A double click (or a second Listen of the same text while it loads or plays) must not start a second clip.
+      if (active?.key === key) return;
       stopGatewayAudio();
       stopSpeaking();
       if (!gateway) return speakLocal(text, lang);
-      const controller = new AbortController();
+      const entry: NonNullable<typeof active> = { key, owner, controller: new AbortController() };
+      active = entry;
       try {
-        const response = await gateway.fetch("/v1/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, language: toApiCode(lang) }),
-          signal: controller.signal,
-        });
-        if (!response.ok) throw await gatewayError(response);
-        const url = URL.createObjectURL(await response.blob());
+        let url = clips.get(key);
+        if (url) rememberClip(key, url); // most recently used: never the next one evicted
+        else {
+          const response = await gateway.fetch("/v1/tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text, language: toApiCode(lang) }),
+            signal: entry.controller.signal,
+          });
+          if (!response.ok) throw await gatewayError(response);
+          const blob = await response.blob();
+          if (active !== entry) return; // superseded while loading: keep the cache (and the playing clip) as is
+          url = URL.createObjectURL(blob);
+          rememberClip(key, url);
+        }
+        if (active !== entry) return; // superseded while loading
         const audio = new Audio(url);
         audio.playbackRate = rate;
-        audio.onended = () => stopGatewayAudio();
-        current = { audio, url, controller };
+        const finish = () => {
+          if (active === entry) active = null;
+        };
+        audio.onended = finish;
+        audio.onerror = finish;
+        audio.onpause = finish; // paused by the system (call, media key): the next Listen starts again
+        entry.audio = audio;
         await audio.play();
       } catch (error) {
+        if (active === entry) active = null;
         if (isAbortError(error)) return;
         if (findVoice(voices, lang)) speakLocal(text, lang);
         else toast.error(userMessageFor(error));
       }
     },
-    [gateway, rate, speakLocal, voices],
+    [gateway, owner, rate, speakLocal, voices],
   );
 
   return {
