@@ -4,6 +4,22 @@ import { AUTO_DETECT, type TranslateRequest, type TranslateResult, type Translat
 
 /** Provider: 95 % of translations within 1.5 s; past this the user gets an error with Try again, not a spinner. */
 export const TRANSLATE_TIMEOUT_MS = 15_000;
+const MAX_BUSY_WAIT_MS = 2000;
+
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException("Aborted", "AbortError"));
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new DOMException("Aborted", "AbortError"));
+      },
+      { once: true },
+    );
+  });
+}
 
 /**
  * Real translation through the TranslateApp gateway (Tencent Hy-MT3 on OllaLink). The provider does not report a
@@ -19,12 +35,19 @@ export function createLiveTranslationService(gateway: Gateway | null): Translati
         target: toApiCode(request.target),
         ...(request.source !== AUTO_DETECT ? { source: toApiCode(request.source) } : {}),
       };
-      const response = await gateway.fetch("/v1/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        signal: request.signal,
-      }, TRANSLATE_TIMEOUT_MS);
+      const send = () =>
+        gateway.fetch(
+          "/v1/translate",
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: request.signal },
+          TRANSLATE_TIMEOUT_MS,
+        );
+      let response = await send();
+      if (response.status === 503) {
+        // The provider is briefly busy (a few % of calls in production): one more try after a short pause.
+        const retryAfter = Number(response.headers.get("retry-after")) || 1;
+        await pause(Math.min(retryAfter * 1000, MAX_BUSY_WAIT_MS), request.signal);
+        response = await send();
+      }
       if (!response.ok) throw await gatewayError(response);
       let data: { translation?: unknown; source?: unknown };
       try {

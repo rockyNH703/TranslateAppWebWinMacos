@@ -57,8 +57,8 @@ alternating translated bubbles. 4. History/Saved → revisit, copy, listen, dele
 ## 6. Status (2026-12-08) — update rows, do not append duplicates
 | Area | Done | In progress / pending | Blocked on owner |
 |---|---|---|---|
-| Web | live in production (quick-tunnel URL in `/opt/translateapp/PUBLIC_URL`); CI green | **finalize web**: prod check of Conversation voice turns; UI check of Listen in prod; detected-language display | — |
-| Gateway | live; 61 tests incl. real Postgres; security reviewed (5 rounds); CI green | — | stable hostname (named tunnel), alert destination |
+| Web | live in production (quick-tunnel URL in `/opt/translateapp/PUBLIC_URL`); CI green; 110 tests; real-time pass 2026-12-08 (prod-verified: no mic/socket leaks, stall/offline recovery, Conversation voice turns, Listen, axe clean on all screens) | detected-language display (provider sends none) | — |
+| Gateway | live; 77 tests incl. real Postgres; security reviewed (6 rounds); CI green; per-client caches, Server-Timing, warm catalog, per-client budgets; load-tested with a mock provider | provider busy rate (logged as `provider busy`) | stable hostname (named tunnel), alert destination |
 | Windows | exe + NSIS installer built and tested against a local gateway | production build after web is final + stable hostname | code-signing certificate |
 | macOS | code shared with Windows | build after web is final | a Mac, Apple Developer ID |
 | Android | release APK built in WSL (CB2 392c9c6, arm64+x86_64, debug-signed); tsc/lint/jest + CI green; gateway v1 adapter (session, translate, SSE, ASR WS, TTS) | re-sync UI to final web (see DESIGN_SYSTEM divergences); production URL in EAS env | stable hostname, Expo login, store signing, test device |
@@ -73,6 +73,10 @@ alternating translated bubbles. 4. History/Saved → revisit, copy, listen, dele
 
 ## 8. Known issues and limitations
 - OllaLink returns no detected source language: auto-detected translations show "auto".
+- Latency floor is the provider and the tunnel (measured 2026-12-08): translate p50 ~540 ms at the provider (its docs: 0.4–0.9 s
+  per short sentence), first speech words ~1.9 s after audio starts, provider confirm of the last words ~2 s; the quick
+  tunnel adds ~200 ms per round trip. Repeats are served from caches (gateway ~1 ms, browser ~190 ms end to end).
+- The provider answers "busy" to a few % of translate calls; the app retries once after a short pause.
 - Production address is a Cloudflare quick tunnel: it changes on tunnel/VM restart (web follows it; desktop/mobile cannot).
 - Only 13 languages translatable (provider limit); the 104-language catalogue is filtered in live mode.
 - No alert destination configured; health checks log on the VM only.

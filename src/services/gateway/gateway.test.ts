@@ -141,6 +141,20 @@ describe("live translation adapter", () => {
     expect(result).toEqual({ text: "你好", source: "auto", target: "zh-Hans", detected: false });
   });
 
+  it("retries once when the provider is briefly busy (503)", async () => {
+    let calls = 0;
+    const fetchImpl = (async (url: string) => {
+      if (url.endsWith("/v1/session")) return json({ token: "t", expires_in: 900 }, 201);
+      calls += 1;
+      return calls === 1
+        ? new Response(JSON.stringify({ error: { code: "busy" } }), { status: 503, headers: { "Retry-After": "0" } })
+        : json({ translation: "Hola", source: "en", target: "es" });
+    }) as unknown as typeof fetch;
+    const service = createLiveTranslationService(createGateway("http://gw.test", fetchImpl));
+    expect(await service.translate({ text: "Hello", source: "en", target: "es" })).toMatchObject({ text: "Hola" });
+    expect(calls).toBe(2);
+  });
+
   it("reports a missing gateway as unavailable", async () => {
     await expect(createLiveTranslationService(null).translate({ text: "Hi", source: "en", target: "es" })).rejects.toMatchObject({ kind: "unavailable" });
   });
