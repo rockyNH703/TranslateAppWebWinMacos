@@ -12,6 +12,8 @@ let active: { key: string; owner: string; controller: AbortController; audio?: H
 
 /** Recently spoken clips by language + text: a repeated Listen plays at once and costs no request. */
 const MAX_CLIPS = 20;
+/** A second click within this much playback is a double click, not a request to hear it again. */
+const RESTART_AFTER_S = 0.5;
 const clips = new Map<string, string>();
 
 function rememberClip(key: string, url: string): void {
@@ -71,8 +73,13 @@ export function useSpeak() {
   const speakText = useCallback(
     async (text: string, lang: string) => {
       const key = `${toApiCode(lang)}\n${text}`;
-      // A double click (or a second Listen of the same text while it loads or plays) must not start a second clip.
-      if (active?.key === key) return;
+      // A double click (or a second Listen of the same text while it loads) must not start a second clip; a later
+      // Listen while it plays starts it again from the beginning, without a new request.
+      if (active?.key === key) {
+        const playing = active.audio;
+        if (playing && !playing.paused && playing.currentTime > RESTART_AFTER_S) playing.currentTime = 0;
+        return;
+      }
       stopGatewayAudio();
       stopSpeaking();
       if (!gateway) return speakLocal(text, lang);

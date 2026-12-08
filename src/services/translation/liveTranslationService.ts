@@ -2,6 +2,9 @@ import { AppError } from "@/services/errors";
 import { fromApiCode, type Gateway, gatewayError, toApiCode } from "@/services/gateway/gateway";
 import { AUTO_DETECT, type TranslateRequest, type TranslateResult, type TranslationService } from "@/services/translation/types";
 
+/** Provider: 95 % of translations within 1.5 s; past this the user gets an error with Try again, not a spinner. */
+export const TRANSLATE_TIMEOUT_MS = 15_000;
+
 /**
  * Real translation through the TranslateApp gateway (Tencent Hy-MT3 on OllaLink). The provider does not report a
  * detected language, so auto-detected results keep "auto" as their source.
@@ -21,7 +24,7 @@ export function createLiveTranslationService(gateway: Gateway | null): Translati
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
         signal: request.signal,
-      });
+      }, TRANSLATE_TIMEOUT_MS);
       if (!response.ok) throw await gatewayError(response);
       let data: { translation?: unknown; source?: unknown };
       try {

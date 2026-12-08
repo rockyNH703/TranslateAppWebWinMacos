@@ -119,12 +119,13 @@ export default function SettingsPage() {
                       key={side}
                       type="button"
                       onClick={() => setPicker(side)}
-                      aria-label={`${side === "source" ? "From" : "To"}: ${languageName(code)}. Change`}
                       className="flex h-10 items-center gap-2 rounded-full border border-border px-3 text-sm font-medium hover:bg-muted"
                     >
+                      {/* Name = the visible words (WCAG 2.5.3) plus a screen-reader-only hint. */}
                       <span className="text-muted-foreground">{side === "source" ? "From" : "To"}</span>
-                      {languageName(code)}
+                      <span className="sr-only">:</span> {languageName(code)}
                       <LangTag code={code} />
+                      <span className="sr-only">. Change</span>
                       <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
                     </button>
                   );

@@ -9,8 +9,8 @@ import { linkSignals } from "@/services/http/httpClient";
  */
 export interface Gateway {
   readonly baseUrl: string;
-  /** Authorised fetch against the gateway; refreshes the session once on 401. */
-  fetch(path: string, init?: RequestInit): Promise<Response>;
+  /** Authorised fetch against the gateway; refreshes the session once on 401; gives up after `timeoutMs`. */
+  fetch(path: string, init?: RequestInit, timeoutMs?: number): Promise<Response>;
   token(): Promise<string>;
   /** Forgets the session (e.g. the live-speech socket was refused with it), so the next call gets a fresh one. */
   invalidate(): void;
@@ -162,11 +162,11 @@ export function createGateway(baseUrl: string, fetchImpl: typeof fetch = globalT
       storeSession(base, null);
     },
     wsUrl: (path) => `${base.replace(/^http/, "ws")}${path}`,
-    async fetch(path, init = {}) {
+    async fetch(path, init = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
       for (let attempt = 0; ; attempt += 1) {
         const used = await token();
         // shortcut: the timeout covers the response headers only; bodies here are small (JSON, short audio).
-        const link = linkSignals(init.signal ?? undefined, REQUEST_TIMEOUT_MS);
+        const link = linkSignals(init.signal ?? undefined, timeoutMs);
         let response: Response;
         try {
           response = await fetchImpl(`${base}${path}`, {
