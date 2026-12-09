@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 4173;
+// E2E_PORT: use another port when 4173 is taken by a different build (reuseExistingServer would test that build).
+const PORT = Number(process.env.E2E_PORT ?? 4173);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -12,15 +13,27 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
   },
+  // Run one engine with --project=<name>, e.g. `npx playwright test --project=chromium`.
   projects: [
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } },
     },
+    {
+      name: "firefox",
+      use: { ...devices["Desktop Firefox"], viewport: { width: 1280, height: 800 } },
+    },
+    {
+      name: "webkit",
+      use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 800 } },
+    },
+    { name: "mobile-pixel7", use: { ...devices["Pixel 7"] } },
+    { name: "mobile-iphone14", use: { ...devices["iPhone 14"] } },
   ],
   webServer: {
     // Tests run against the production build, not the dev server.
-    command: "npm run build && npm run preview",
+    // --bypass-lock: Vite refuses a second preview of this project while another one runs on 4173.
+    command: `npm run build && npx vite preview --port ${PORT} --strictPort${PORT === 4173 ? "" : " --bypass-lock"}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,

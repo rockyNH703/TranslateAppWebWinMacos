@@ -5,8 +5,8 @@ import type { TranslateRequest, TranslateResult } from "@/services/translation/t
 
 /** Segment requests in flight at once: enough to keep up with speech without flooding the provider. */
 export const MAX_CONCURRENT_SEGMENTS = 2;
-/** The first try plus one automatic retry; after that the segment shows a Retry button. */
-const MAX_ATTEMPTS = 2;
+/** One try per segment (the translation service already retries a failed provider call once); then a Retry button. */
+const MAX_ATTEMPTS = 1;
 
 export interface Segment {
   readonly id: number;
@@ -28,6 +28,10 @@ interface Entry {
 }
 
 const normalise = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** Scripts written without spaces between sentences (Chinese, Japanese, Thai, Lao, Khmer, Burmese). */
+const NO_SPACE_TARGETS = /^(zh|ja|th|lo|km|my)(-|$)/;
+export const sentenceSeparator = (target: string) => (NO_SPACE_TARGETS.test(target) ? "" : " ");
 
 /**
  * Translates an ordered list of sentences one request per sentence, at most MAX_CONCURRENT_SEGMENTS at a time, keeping
@@ -147,7 +151,12 @@ export function useSegmentTranslation(texts: readonly string[], source: string, 
   useEffect(() => translator.sync(key ? key.split("\n") : [], source, target), [translator, key, source, target]);
   useEffect(() => () => translator.reset(), [translator]);
 
-  const complete = segments.length > 0 && segments.every((s) => s.status === "done");
+  // The segments must also match the current sentences: they lag one effect behind a changed transcript.
+  const current = segments.map((s) => s.text).join("\n") === key;
+  const complete = current && segments.length > 0 && segments.every((s) => s.status === "done");
+  const separator = sentenceSeparator(target);
+  const firstOpen = segments.findIndex((s) => s.status !== "done");
+  const lead = firstOpen < 0 ? segments : segments.slice(0, firstOpen);
   return {
     segments,
     /** Every segment is translated: `text` is the whole translation. */
@@ -155,7 +164,10 @@ export function useSegmentTranslation(texts: readonly string[], source: string, 
     pending: segments.some((s) => s.status === "pending"),
     failed: segments.find((s) => s.status === "error") ?? null,
     sourceText: segments.map((s) => s.text).join(" "),
-    text: segments.flatMap((s) => (s.status === "done" ? [s.translation] : [])).join(" "),
+    text: segments.flatMap((s) => (s.status === "done" ? [s.translation] : [])).join(separator),
+    /** The translated sentences before the first unfinished one: what is safe to announce, in order. */
+    lead: { count: lead.length, sourceText: lead.map((s) => s.text).join(" "), text: lead.map((s) => s.translation).join(separator) },
+    separator,
     retry: translator.retry,
     reset: translator.reset,
   };

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ServicesContext } from "@/app/services";
 import { resetSpeechCache, useSpeak } from "@/hooks/useSpeak";
+import { STALL_MS } from "@/services/speech/mp3Stream";
 import type { Gateway } from "@/services/gateway/gateway";
 import { testServices } from "@/test/render";
 
@@ -265,6 +266,60 @@ describe("useSpeak with progressive MP3 playback", () => {
       void result.current.speak("Hola", "es");
     });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up on a stream that stops sending, so the next Listen works", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { result, fetch, body } = streamingSetup();
+      let pending!: Promise<void>;
+      act(() => {
+        pending = result.current.speak("Hola", "es");
+      });
+      await vi.waitFor(() => expect(body()).toBeDefined());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(STALL_MS);
+        await pending;
+      });
+      expect(body().cancelled).toHaveBeenCalled();
+      act(() => {
+        void result.current.speak("Hola", "es");
+      });
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2)); // not swallowed as a "double click"
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never caches an empty clip", async () => {
+    const { result, body } = streamingSetup();
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.speak("Hola", "es");
+    });
+    await vi.waitFor(() => expect(body()).toBeDefined());
+    body().writer.close();
+    await act(() => pending);
+    expect(createdUrls().calls.filter(([value]) => value instanceof Blob)).toHaveLength(0);
+  });
+
+  it("starts over when a later click finds the first one still without sound", async () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const { result, fetch, body } = streamingSetup();
+    act(() => {
+      void result.current.speak("Hola", "es");
+    });
+    await vi.waitFor(() => expect(body()).toBeDefined());
+    act(() => {
+      void result.current.speak("Hola", "es"); // a double click: ignored
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(5000);
+    act(() => {
+      void result.current.speak("Hola", "es"); // 4 s later, still silent: start over
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(body(0).cancelled).toHaveBeenCalled();
   });
 
   it("plays the collected clip when the SourceBuffer runs out of room", async () => {

@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ServicesContext } from "@/app/services";
-import { createSegmentTranslator, MAX_CONCURRENT_SEGMENTS, spokenSegments, useSegmentTranslation } from "@/features/voice/useSegmentTranslation";
+import { createSegmentTranslator, MAX_CONCURRENT_SEGMENTS, sentenceSeparator, spokenSegments, useSegmentTranslation } from "@/features/voice/useSegmentTranslation";
 import { AppError } from "@/services/errors";
 import type { TranslateRequest, TranslateResult } from "@/services/translation/types";
 import { testServices } from "@/test/render";
@@ -74,25 +74,30 @@ describe("createSegmentTranslator", () => {
     expect(translator.getSnapshot()).toEqual([]);
   });
 
-  it("retries a failed sentence once, then shows it as failed until the user retries", async () => {
+  it("shows a failed sentence as failed (no extra try: the service retries provider failures) until the user retries", async () => {
     const { translate, calls } = deferredTranslate();
     const translator = createSegmentTranslator(translate);
     translator.sync(["One", "Two"], "en", "es");
     calls[0].reject(new AppError("network", "down"));
-    await settle();
-    expect(calls[2].request.text).toBe("One"); // the automatic retry
-    calls[2].reject(new AppError("network", "down"));
     calls[1].resolve();
     await settle();
+    expect(calls).toHaveLength(2); // no automatic second request per sentence
     const [failed, done] = translator.getSnapshot();
     expect(failed).toMatchObject({ text: "One", status: "error" });
     expect(done.status).toBe("done");
 
     translator.retry(failed.id);
     expect(translator.getSnapshot()[0].status).toBe("pending");
-    calls[3].resolve();
+    calls[2].resolve();
     await settle();
     expect(translator.getSnapshot().map((s) => s.translation)).toEqual(["<One>", "<Two>"]);
+  });
+});
+
+describe("sentenceSeparator", () => {
+  it("joins Chinese, Japanese and Thai sentences without spaces, others with one", () => {
+    expect(["zh-Hans", "zh-Hant", "ja", "th"].map(sentenceSeparator)).toEqual(["", "", "", ""]);
+    expect(["en", "es", "hi", "fr"].map(sentenceSeparator)).toEqual([" ", " ", " ", " "]);
   });
 });
 

@@ -88,10 +88,12 @@ export default function ConversationPage() {
     requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "end" }));
   };
 
-  const runTurn = async (turn: Turn) => {
+  /** Translates a turn; `done` reuses the sentences already translated while it was spoken (only the rest is sent). */
+  const runTurn = async (turn: Turn, done?: { sourceText: string; text: string; separator: string }) => {
     try {
-      const result = await translation.translate({ text: turn.text, source: turn.from, target: turn.to });
-      finishTurn(turn, result.text);
+      const rest = done ? normalise(turn.text).slice(done.sourceText.length).trim() : turn.text;
+      const result = rest ? (await translation.translate({ text: rest, source: turn.from, target: turn.to })).text : "";
+      finishTurn(turn, done ? [done.text, result].filter(Boolean).join(done.separator) : result);
     } catch (error) {
       store.failTurn(turn.id, userMessageFor(error));
       requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "end" }));
@@ -102,9 +104,9 @@ export default function ConversationPage() {
    * Typed and spoken turns take the same path: add, translate, then hand the turn to the other person. A spoken turn
    * whose sentences were all translated while it was spoken passes that translation and costs no further request.
    */
-  const addTurn = (who: Speaker, text: string, translated?: string) => {
+  const addTurn = (who: Speaker, text: string, translated?: string, done?: Parameters<typeof runTurn>[1]) => {
     const turn = store.addTurn(who, text);
-    if (translated === undefined) void runTurn(turn);
+    if (translated === undefined) void runTurn(turn, done);
     else finishTurn(turn, translated);
     // Face-to-face turns alternate; the switch stays visible to override.
     setSpeaker(who === "me" ? "them" : "me");
@@ -123,9 +125,15 @@ export default function ConversationPage() {
   const asr = useRealtimeAsr({
     gateway,
     language: languages[speaker],
-    // The turn is added once, with the whole transcript. If its sentences are not all translated yet (rare: the
-    // provider changed the last words on confirming them), the whole text is translated in one request instead.
-    onDone: (text) => addTurn(voiceSpeaker, text, live.complete && live.sourceText === normalise(text) ? live.text : undefined),
+    // The turn is added once, with the whole transcript. Sentences already translated in order are reused and only
+    // the rest (usually the last words, still being confirmed) is translated: no sentence is paid for twice.
+    onDone: (text) => {
+      const full = normalise(text);
+      if (live.complete && live.sourceText === full) return addTurn(voiceSpeaker, text, live.text);
+      const lead = live.lead;
+      const reusable = lead.count > 0 && (full === lead.sourceText || full.startsWith(`${lead.sourceText} `));
+      addTurn(voiceSpeaker, text, undefined, reusable ? { sourceText: lead.sourceText, text: lead.text, separator: live.separator } : undefined);
+    },
   });
   const listening = asr.status === "listening";
   const voiceActive = listening || asr.status === "connecting" || asr.status === "finishing";

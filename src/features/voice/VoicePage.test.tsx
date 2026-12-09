@@ -104,12 +104,12 @@ describe("Voice page", () => {
       const { user, translate, socket } = await startListening();
       act(() => socket.receive({ type: "final", text: "Hello" }));
       const card = await screen.findByRole("region", { name: "Translation" });
-      expect(await within(card).findByText("Hola")).toBeInTheDocument();
+      expect(await within(card).findByText(/^Hola$/)).toBeInTheDocument();
       expect(within(card).getByText("Live")).toBeInTheDocument();
       expect(within(card).queryByRole("button", { name: "Copy translation" })).not.toBeInTheDocument();
 
       act(() => socket.receive({ type: "final", text: "Thank you" }));
-      expect(await within(card).findByText("Gracias")).toBeInTheDocument();
+      expect(await within(card).findByText("Hola Gracias")).toBeInTheDocument(); // one in-order live region
       expect(translate).toHaveBeenCalledTimes(2);
 
       await user.click(screen.getByRole("button", { name: "Stop listening" }));
@@ -124,22 +124,22 @@ describe("Voice page", () => {
       expect(translate).toHaveBeenCalledTimes(2);
     });
 
-    it("retries a failed sentence once, then shows it with a Retry button instead of dropping it", async () => {
+    it("shows a failed sentence with a Retry button instead of dropping it, and keeps later ones", async () => {
       let failures = 0;
       const translation = createMockTranslationService({
         latencyMs: 0,
-        failWith: (request) => (request.text === "Hello" && ++failures <= 2 ? new AppError("network", "down") : null),
+        failWith: (request) => (request.text === "Hello" && ++failures <= 1 ? new AppError("network", "down") : null),
       });
       const { user, translate, socket } = await startListening(translation);
       act(() => socket.receive({ type: "final", text: "Hello" }));
       act(() => socket.receive({ type: "final", text: "Thank you" }));
       const retry = await screen.findByRole("button", { name: "Retry translating: Hello" });
-      expect(translate.mock.calls.filter(([r]) => r.text === "Hello")).toHaveLength(2);
+      expect(translate.mock.calls.filter(([r]) => r.text === "Hello")).toHaveLength(1); // the service retries provider failures itself
       expect(screen.getByText(/Part of this wasn't translated/)).toBeInTheDocument();
       expect(screen.getByText("Gracias")).toBeInTheDocument();
 
       await user.click(retry);
-      expect(await screen.findByText("Hola")).toBeInTheDocument();
+      expect(await screen.findByText("Hola Gracias")).toBeInTheDocument();
       expect(screen.queryByText(/Part of this wasn't translated/)).not.toBeInTheDocument();
     });
 

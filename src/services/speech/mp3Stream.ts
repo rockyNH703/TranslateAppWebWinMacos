@@ -3,7 +3,11 @@
  * instead of after the whole download.
  */
 
+import { AppError } from "@/services/errors";
+
 const MP3 = "audio/mpeg";
+/** The longest wait for the first or the next chunk of a clip before it counts as failed. */
+export const STALL_MS = 10_000;
 
 export type Mp3MediaSource = typeof MediaSource;
 
@@ -102,9 +106,24 @@ export async function streamMp3(
   audio.disableRemotePlayback = true; // Safari opens a ManagedMediaSource only without AirPlay
   audio.src = url;
 
+  // The gateway's timeout covers the headers only: a body that stops sending must not hold the clip forever.
+  const read = () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stalled = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new AppError("timeout", "The voice stopped arriving.")), STALL_MS);
+    });
+    return Promise.race([reader.read(), stalled]).finally(() => clearTimeout(timer));
+  };
+  // Playback may still be starting when the body ends: a refused play() reaches the caller's fallback.
+  const playing = (pending: Promise<void>) =>
+    pending.catch((error: unknown) => {
+      stop();
+      throw error;
+    });
+
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await read();
       if (done) break;
       chunks.push(value);
       pump();
@@ -115,8 +134,10 @@ export async function streamMp3(
       stop();
       throw error;
     }
-    complete = true; // the network broke mid-stream: play what has arrived
+    stopReading(); // the network broke or stalled mid-stream: play what has arrived
+    complete = true;
     pump();
+    await playing(started);
     return { clip: null, streamed: true };
   }
   if (signal.aborted) throw new DOMException("The clip was superseded.", "AbortError");
@@ -124,17 +145,17 @@ export async function streamMp3(
     stop();
     throw playError;
   }
+  const clip = new Blob(chunks, { type: MP3 });
+  if (clip.size === 0) {
+    stop();
+    throw new AppError("invalid-response", "The voice came back empty.");
+  }
   complete = true;
   pump();
-  const clip = new Blob(chunks, { type: MP3 });
   if (!started || broken) {
     URL.revokeObjectURL(url); // in case the MediaSource never opened
     return { clip, streamed: false };
   }
-  // A short body can end before playback begins: a refused play() still reaches the caller's fallback.
-  await started.catch((error: unknown) => {
-    stop();
-    throw error;
-  });
+  await playing(started);
   return { clip, streamed: true };
 }

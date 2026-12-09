@@ -3,21 +3,25 @@ import { toast } from "sonner";
 import { useServices } from "@/app/services";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { useSpeechVoices } from "@/hooks/useSpeechVoices";
-import { isAbortError, userMessageFor } from "@/services/errors";
+import { AppError, isAbortError, userMessageFor } from "@/services/errors";
 import { gatewayError, toApiCode } from "@/services/gateway/gateway";
-import { mp3MediaSource, releaseAudio, streamMp3 } from "@/services/speech/mp3Stream";
+import { mp3MediaSource, releaseAudio, STALL_MS, streamMp3 } from "@/services/speech/mp3Stream";
 import { findVoice, speak, stopSpeaking } from "@/services/speech/textToSpeech";
 
 /** The one clip playing (or loading) app-wide: a second Listen never overlaps the first. */
-let active: { key: string; owner: string; controller: AbortController; audio?: HTMLAudioElement } | null = null;
+let active: { key: string; owner: string; controller: AbortController; startedAt: number; audio?: HTMLAudioElement } | null = null;
 
 /** Recently spoken clips by language + text: a repeated Listen plays at once and costs no request. */
 const MAX_CLIPS = 20;
 /** A second click within this much playback is a double click, not a request to hear it again. */
 const RESTART_AFTER_S = 0.5;
+/** A second click this soon after the first, while the clip still loads, is a double click; later it starts over. */
+const DOUBLE_CLICK_MS = 1500;
 const clips = new Map<string, string>();
 
 function rememberClip(key: string, url: string): void {
+  const previous = clips.get(key);
+  if (previous && previous !== url) URL.revokeObjectURL(previous);
   clips.delete(key);
   clips.set(key, url);
   while (clips.size > MAX_CLIPS) {
@@ -44,9 +48,25 @@ function attachAudio(entry: NonNullable<typeof active>, audio: HTMLAudioElement,
   };
   audio.onended = finish;
   audio.onerror = finish;
-  audio.onpause = finish; // paused by the system (call, media key): the next Listen starts again
+  audio.onpause = () => {
+    // Paused by the system (call, media key): stop its download too, so the next Listen starts cleanly.
+    if (active === entry && entry.audio === audio && !audio.ended) entry.controller.abort();
+    finish();
+  };
   entry.audio = audio;
   return audio;
+}
+
+/** The whole-clip download must not hang forever either (the gateway's timeout covers the headers only). */
+function withStallLimit<T>(pending: Promise<T>, controller: AbortController): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stalled = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new AppError("timeout", "The voice stopped arriving."));
+    }, STALL_MS);
+  });
+  return Promise.race([pending, stalled]).finally(() => clearTimeout(timer));
 }
 
 /** Test hook: forget cached clips and the active clip. */
@@ -93,13 +113,17 @@ export function useSpeak() {
       // Listen while it plays starts it again from the beginning, without a new request.
       if (active?.key === key) {
         const playing = active.audio;
-        if (playing && !playing.paused && playing.currentTime > RESTART_AFTER_S) playing.currentTime = 0;
-        return;
+        if (playing && !playing.paused) {
+          if (playing.currentTime > RESTART_AFTER_S) playing.currentTime = 0;
+          return;
+        }
+        if (performance.now() - active.startedAt < DOUBLE_CLICK_MS) return;
+        // Still no sound well after the first click (slow or stuck): this click starts it over.
       }
       stopGatewayAudio();
       stopSpeaking();
       if (!gateway) return speakLocal(text, lang);
-      const entry: NonNullable<typeof active> = { key, owner, controller: new AbortController() };
+      const entry: NonNullable<typeof active> = { key, owner, controller: new AbortController(), startedAt: performance.now() };
       active = entry;
       const playUrl = (url: string, at = 0) => {
         const audio = attachAudio(entry, new Audio(url), rate);
@@ -123,7 +147,7 @@ export function useSpeak() {
         const Source = mp3MediaSource();
         if (!Source || !response.body) {
           // No progressive MP3 playback here: play the clip once it has all arrived.
-          const blob = await response.blob();
+          const blob = await withStallLimit(response.blob(), entry.controller);
           if (active !== entry) return;
           const url = URL.createObjectURL(blob);
           rememberClip(key, url);

@@ -136,12 +136,14 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
             )
           }
         >
-          {/* Polite and not atomic: a screen reader hears each new sentence, not the whole text again. */}
-          <p lang={showLive ? session.target : previous?.target} aria-live="polite" className="font-heading text-[1.625rem] leading-snug md:text-[1.875rem]">
-            {showLive
-              ? live.segments.map((segment, i) => (
+          {/* Only the in-order translated run is a live region (polite, not atomic): a screen reader hears each new
+              sentence once and in order, never a later sentence that happened to finish first, nor the Retry button. */}
+          <p lang={showLive ? session.target : previous?.target} className="font-heading text-[1.625rem] leading-snug md:text-[1.875rem]">
+            <span aria-live="polite">{showLive ? live.lead.text : previous?.text}</span>
+            {showLive &&
+              live.segments.slice(live.lead.count).map((segment, i) => (
                   <Fragment key={segment.id}>
-                    {i > 0 && " "}
+                    {(live.lead.count > 0 || i > 0) && live.separator}
                     {segment.status === "done" && <span>{segment.translation}</span>}
                     {segment.status === "pending" && (
                       <span aria-hidden="true" className="text-ink-muted">
@@ -157,8 +159,7 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
                       </span>
                     )}
                   </Fragment>
-                ))
-              : previous?.text}
+                ))}
           </p>
           {showLive && live.failed && (
             <p role="alert" className="mt-3 flex items-start gap-2 text-sm text-ink-muted">

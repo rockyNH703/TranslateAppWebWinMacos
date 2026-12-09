@@ -95,6 +95,31 @@ describe("Conversation page", () => {
       expect(useHistoryStore.getState().entries).toHaveLength(1);
     });
 
+    it("reuses the sentences already translated when the turn ends first, and sends only the rest", async () => {
+      const mic = installLiveSpeechFakes();
+      const translation = createMockTranslationService({ latencyMs: 0 });
+      const translate = vi.spyOn(translation, "translate");
+      const user = userEvent.setup();
+      renderWithProviders(<ConversationPage />, { path: "/conversation", services: testServices({ gateway: fakeGateway(), translation }) });
+
+      await user.click(await screen.findByRole("button", { name: "Speak as you in English" }));
+      mic.grant();
+      await act(async () => {});
+      const socket = FakeSocket.instances[0];
+      act(() => socket.ready());
+      act(() => socket.receive({ type: "final", text: "Hello" }));
+      await waitFor(() => expect(translate).toHaveBeenCalledTimes(1));
+      // The provider confirms new last words and ends the session before any tail translation could finish.
+      act(() => {
+        socket.receive({ type: "final", text: "Thank you" });
+        socket.receive({ type: "committed" });
+      });
+
+      await waitFor(() => expect(useConversationStore.getState().turns).toMatchObject([{ text: "Hello Thank you", status: "done", translation: "Hola Gracias" }]));
+      expect(translate.mock.calls.map(([r]) => r.text)).not.toContain("Hello Thank you"); // never the whole text again
+      void mic;
+    });
+
     it("disables the microphone, with the reason, for a language without speech recognition", async () => {
       installLiveSpeechFakes();
       useConversationStore.setState({ languages: { me: "de", them: "es" } });
