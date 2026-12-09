@@ -2,6 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 // E2E_PORT: use another port when 4173 is taken by a different build (reuseExistingServer would test that build).
 const PORT = Number(process.env.E2E_PORT ?? 4173);
+// 127.0.0.1, not localhost: Vite binds localhost to ::1 only, Firefox tries 127.0.0.1 first, and on Windows a refused
+// loopback connect takes ~2 s before the fallback, which the first-paint test then counts as page load.
+const ORIGIN = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -10,7 +13,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: [["list"]],
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: ORIGIN,
     trace: "retain-on-failure",
   },
   // Run one engine with --project=<name>, e.g. `npx playwright test --project=chromium`.
@@ -33,8 +36,8 @@ export default defineConfig({
   webServer: {
     // Tests run against the production build, not the dev server.
     // --bypass-lock: Vite refuses a second preview of this project while another one runs on 4173.
-    command: `npm run build && npx vite preview --port ${PORT} --strictPort${PORT === 4173 ? "" : " --bypass-lock"}`,
-    url: `http://localhost:${PORT}`,
+    command: `npm run build && npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort${PORT === 4173 ? "" : " --bypass-lock"}`,
+    url: ORIGIN,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,
   },
