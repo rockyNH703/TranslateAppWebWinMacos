@@ -41,14 +41,14 @@ export function LanguageBar({ onSwap, detected, className }: LanguageBarProps) {
   return (
     <div
       className={cn(
-        "mx-auto grid h-14 w-full max-w-2xl grid-cols-[1fr_auto_1fr] items-center gap-1 rounded-full border border-border bg-card p-1.5 shadow-card",
+        "mx-auto grid h-14 w-full max-w-2xl grid-cols-[1fr_auto_1fr] items-center gap-1 rounded-card border-2 border-outline bg-card p-1.5 shadow-card",
         className,
       )}
     >
       <button
         type="button"
         onClick={() => setPicker("source")}
-        className="flex h-full min-w-0 items-center justify-center gap-2 rounded-full px-3 font-medium transition-colors hover:bg-muted"
+        className="flex h-full min-w-0 items-center justify-center gap-2 rounded-md px-3 font-bold transition-colors hover:bg-muted"
       >
         {/* The accessible name keeps the visible words (WCAG 2.5.3 label in name); context is screen-reader only. */}
         <span className="sr-only">Translate from: </span>
@@ -67,7 +67,7 @@ export function LanguageBar({ onSwap, detected, className }: LanguageBarProps) {
             }}
             disabled={!canSwap}
             aria-label="Swap languages"
-            className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground transition-[background-color,opacity] hover:bg-primary/85 disabled:opacity-40"
+            className="tactile flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/85 disabled:opacity-40"
           >
             <ArrowLeftRightIcon
               aria-hidden="true"
@@ -83,7 +83,7 @@ export function LanguageBar({ onSwap, detected, className }: LanguageBarProps) {
       <button
         type="button"
         onClick={() => setPicker("target")}
-        className="flex h-full min-w-0 items-center justify-center gap-2 rounded-full px-3 font-medium transition-colors hover:bg-muted"
+        className="flex h-full min-w-0 items-center justify-center gap-2 rounded-md px-3 font-bold transition-colors hover:bg-muted"
       >
         <span className="sr-only">Translate into: </span>
         <span className="truncate">{languageName(target)}</span>

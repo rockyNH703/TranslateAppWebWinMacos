@@ -112,7 +112,7 @@ function RecordedVoice() {
 
       <section aria-label="Transcript" className="min-h-28">
         {recording && (
-          <p className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-brand-strong uppercase">
+          <p className="mb-2 flex items-center gap-2 text-xs font-black tracking-[0.14em] text-brand-strong uppercase">
             <span aria-hidden="true" className="size-2 rounded-full bg-brand" /> Listening
           </p>
         )}
@@ -153,14 +153,14 @@ function RecordedVoice() {
             </>
           }
         >
-          <p lang={pipeline.data.result.target} className="font-heading text-[1.625rem] leading-snug md:text-[1.875rem]">
+          <p lang={pipeline.data.result.target} className="font-heading text-[1.625rem] leading-snug font-bold md:text-[1.875rem]">
             {pipeline.data.result.text}
           </p>
         </InkCard>
       )}
 
       {recorder.status === "error" && recorder.error && (
-        <div role="alert" className="flex items-start gap-3 rounded-card border border-border bg-card p-5 shadow-card">
+        <div role="alert" className="flex items-start gap-3 rounded-card border-2 border-outline bg-card p-5 shadow-card">
           <MicOffIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand-strong" />
           <div className="flex flex-col gap-1">
             <p className="font-medium">{ERROR_COPY[recorder.error].title}</p>
@@ -170,7 +170,7 @@ function RecordedVoice() {
       )}
 
       {serviceUnavailable && (
-        <div role="alert" className="flex flex-col gap-3 rounded-card border border-border bg-card p-5 shadow-card">
+        <div role="alert" className="flex flex-col gap-3 rounded-card border-2 border-outline bg-card p-5 shadow-card">
           <p className="flex items-start gap-2 font-medium">
             <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand-strong" />
             Your recording worked, but speech-to-text isn't connected yet.
@@ -189,7 +189,7 @@ function RecordedVoice() {
       )}
 
       {pipeline.isError && !serviceUnavailable && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-card p-5 shadow-card">
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-card border-2 border-outline bg-card p-5 shadow-card">
           <CircleAlertIcon aria-hidden="true" className="size-5 shrink-0 text-brand-strong" />
           <p className="flex-1">{userMessageFor(pipeline.error)}</p>
           {recorder.blob && (
@@ -227,7 +227,7 @@ function RecordedVoice() {
           aria-label={recording ? "Stop recording" : "Start recording"}
           aria-pressed={recording}
           className={cn(
-            "relative flex size-20 items-center justify-center rounded-full bg-brand-strong text-brand-foreground shadow-[0_10px_30px_-8px_var(--brand)] transition-transform outline-none focus-visible:ring-4 focus-visible:ring-ring/40 active:scale-95 disabled:opacity-60",
+            "relative flex size-20 items-center justify-center tactile rounded-full bg-brand text-brand-foreground outline-none focus-visible:ring-4 focus-visible:ring-ring disabled:opacity-60",
             recording && "pulse-ring",
           )}
         >

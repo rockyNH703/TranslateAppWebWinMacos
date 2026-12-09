@@ -32,14 +32,14 @@ function RecentStrip() {
   return (
     <section aria-labelledby="recent-title" className="mt-8">
       <div className="mb-3 flex items-center justify-between">
-        <h2 id="recent-title" className="text-[0.6875rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+        <h2 id="recent-title" className="text-[0.6875rem] font-black tracking-[0.14em] text-brand-strong uppercase">
           Recent
         </h2>
         <Link href="/history" className="flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
           See all <ArrowRightIcon aria-hidden="true" className="size-4" />
         </Link>
       </div>
-      <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card shadow-card">
+      <ul className="divide-y divide-border overflow-hidden rounded-card border-2 border-outline bg-card shadow-card">
         {recent.map((entry) => (
           <li key={entry.id}>
             <button
@@ -123,11 +123,11 @@ export default function TranslatePage() {
           <Link
             key={href}
             href={href}
-            className="group flex items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-card transition-colors hover:bg-muted"
+            className="group tactile flex items-center gap-3 rounded-2xl bg-card p-4 hover:bg-muted"
           >
             <Icon aria-hidden="true" className="size-5 shrink-0 text-brand" strokeWidth={1.75} />
             <span className="min-w-0">
-              <span className="block font-medium">{label}</span>
+              <span className="block font-bold">{label}</span>
               <span className="block truncate text-xs text-muted-foreground">{hint}</span>
             </span>
           </Link>

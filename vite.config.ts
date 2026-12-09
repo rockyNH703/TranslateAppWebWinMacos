@@ -9,10 +9,10 @@ import pkg from "./package.json" with { type: "json" };
 const tauriDevHost = process.env.TAURI_DEV_HOST;
 
 /**
- * The first screen's fonts (Onest for UI text, Fraunces for the ink card) are otherwise discovered only after the
+ * The first screen's fonts (Lato regular for text, Lato black for headings) are otherwise discovered only after the
  * JavaScript has run and the CSS applied (about 1 s into a cold load); preloading fetches them alongside the bundle.
  */
-const FIRST_SCREEN_FONTS = /\/(onest|fraunces)-latin-wght-normal-[\w-]+\.woff2$/;
+const FIRST_SCREEN_FONTS = /\/lato-latin-(400|900)-normal-[\w-]+\.woff2$/;
 function preloadFirstScreenFonts(): Plugin {
   return {
     name: "verba:preload-first-screen-fonts",

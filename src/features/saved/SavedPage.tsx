@@ -108,7 +108,7 @@ export default function SavedPage() {
               ))}
             </ToggleGroup>
           )}
-          <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card shadow-card">
+          <ul className="divide-y divide-border overflow-hidden rounded-card border-2 border-outline bg-card shadow-card">
             {visible.map((phrase) => (
               <PhraseRow key={phrase.id} phrase={phrase} />
             ))}

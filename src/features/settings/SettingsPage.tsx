@@ -21,8 +21,8 @@ import { isSpeechSynthesisSupported } from "@/services/speech/textToSpeech";
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-2">
-      <h2 className="px-1 text-[0.6875rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{title}</h2>
-      <div className="divide-y divide-border rounded-card border border-border bg-card shadow-card">{children}</div>
+      <h2 className="px-1 text-[0.6875rem] font-black tracking-[0.14em] text-brand-strong uppercase">{title}</h2>
+      <div className="divide-y divide-border rounded-card border-2 border-outline bg-card shadow-card">{children}</div>
     </section>
   );
 }
@@ -94,7 +94,7 @@ export default function SettingsPage() {
                 value={settings.theme}
                 onValueChange={(v) => v && actions.setTheme(v as ThemePreference)}
                 aria-label="Theme"
-                className="flex gap-1 rounded-full bg-muted p-1"
+                className="flex gap-1 rounded-md bg-muted p-1"
               >
                 {THEMES.map(({ value, label, icon: Icon }) => (
                   <ToggleGroupItem key={value} value={value} size="sm" aria-label={label}>
@@ -119,7 +119,7 @@ export default function SettingsPage() {
                       key={side}
                       type="button"
                       onClick={() => setPicker(side)}
-                      className="flex h-10 items-center gap-2 rounded-full border border-border px-3 text-sm font-medium hover:bg-muted"
+                      className="tactile flex h-10 items-center gap-2 rounded-control px-3 text-sm font-bold hover:bg-muted"
                     >
                       {/* Name = the visible words (WCAG 2.5.3) plus a screen-reader-only hint. */}
                       <span className="text-muted-foreground">{side === "source" ? "From" : "To"}</span>
@@ -147,7 +147,7 @@ export default function SettingsPage() {
                 type="button"
                 onClick={actions.clearRecentLanguages}
                 disabled={settings.recent.length === 0}
-                className="h-9 rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                className="h-9 rounded-control px-3 text-sm font-bold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
               >
                 Clear
               </button>
@@ -169,7 +169,7 @@ export default function SettingsPage() {
                 value={String(settings.speechRate)}
                 onValueChange={(v) => v && actions.setSpeechRate(Number(v))}
                 aria-label="Reading speed"
-                className="flex gap-1 rounded-full bg-muted p-1"
+                className="flex gap-1 rounded-md bg-muted p-1"
               >
                 {SPEECH_RATES.map((rate) => (
                   <ToggleGroupItem key={rate} value={String(rate)} size="sm">
@@ -186,7 +186,7 @@ export default function SettingsPage() {
                 ? "Demo mode: recordings stay on this device and a sample transcript is shown."
                 : "Waiting for the speech API. Recording works; transcription will follow."
             }
-            control={<span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">Not connected</span>}
+            control={<span className="rounded-md bg-muted px-3 py-1 text-xs font-bold">Not connected</span>}
           />
         </Group>
 

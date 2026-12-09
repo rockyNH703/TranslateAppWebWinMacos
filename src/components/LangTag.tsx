@@ -13,8 +13,8 @@ export function LangTag({ code, active = false, className }: LangTagProps) {
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex h-6 min-w-8 shrink-0 items-center justify-center rounded-md px-1.5 font-mono text-[0.6875rem] font-medium tracking-wider",
-        active ? "bg-brand-strong text-brand-foreground" : "bg-muted text-muted-foreground",
+        "inline-flex h-6 min-w-8 shrink-0 items-center justify-center rounded-sm px-1.5 font-mono text-[0.6875rem] font-black tracking-[0.08em]",
+        active ? "bg-brand text-brand-foreground" : "bg-muted text-muted-foreground",
         className,
       )}
     >

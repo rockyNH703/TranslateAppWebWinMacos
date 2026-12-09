@@ -63,10 +63,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-2">
       {/* A plain label, not a heading: a listbox group may only own options (axe aria-required-children). */}
-      <div id={id} className="px-1 text-[0.6875rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+      <div id={id} className="px-1 text-[0.6875rem] font-black tracking-[0.14em] text-brand-strong uppercase">
         {title}
       </div>
-      <div className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">{children}</div>
+      <div className="divide-y divide-border overflow-hidden rounded-card border-2 border-outline bg-card">{children}</div>
     </div>
   );
 }
@@ -138,17 +138,17 @@ export function LanguagePicker({
               value={side}
               onValueChange={(next) => next && onSideChange(next as PickerSide)}
               aria-label="Which language to change"
-              className="grid w-full grid-cols-2 rounded-full bg-muted p-1"
+              className="grid w-full grid-cols-2 rounded-md bg-muted p-1"
             >
               <ToggleGroupItem
                 value="source"
-                className="h-9 rounded-full data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-card"
+                className="h-9 rounded-control data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:ring-2 data-[state=on]:ring-outline data-[state=on]:hover:bg-card"
               >
                 From <span className="ml-1 truncate text-muted-foreground">{languageName(side === "source" ? value : (otherValue ?? ""))}</span>
               </ToggleGroupItem>
               <ToggleGroupItem
                 value="target"
-                className="h-9 rounded-full data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-card"
+                className="h-9 rounded-control data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:ring-2 data-[state=on]:ring-outline data-[state=on]:hover:bg-card"
               >
                 To <span className="ml-1 truncate text-muted-foreground">{languageName(side === "target" ? value : (otherValue ?? ""))}</span>
               </ToggleGroupItem>
@@ -165,7 +165,7 @@ export function LanguagePicker({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`Search ${available.length} languages`}
-              className="h-12 w-full rounded-full border border-border bg-card pr-4 pl-11 text-[0.9375rem] outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/40"
+              className="h-12 w-full rounded-md border-2 border-input bg-card pr-4 pl-11 text-[0.9375rem] outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring"
             />
           </label>
         </div>

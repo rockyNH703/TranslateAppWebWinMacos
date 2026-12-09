@@ -69,7 +69,8 @@ alternating translated bubbles. 4. History/Saved → revisit, copy, listen, dele
 - Web-first: web is the master implementation and visual reference (owner, 2026-12-08).
 - Production on the shared VM 10.1.50.94 as an isolated `translateapp` compose project; NetSec AI and PadhAI untouched.
 - Web build is same-origin (works with the changing quick-tunnel name); desktop/mobile need a stable hostname.
-- Glossa-based design rebuilt from public material (not the paid kit).
+- Glossa-based layout and components (rebuilt from public material, not the paid kit), themed with the OllaConnect
+  visual identity (owner, 2026-12-09): Lato, black ink, 2px outlines, hard shadows, red / blue / amber. See DESIGN_SYSTEM.
 
 ## 8. Known issues and limitations
 - OllaLink returns no detected source language: auto-detected translations show "auto".

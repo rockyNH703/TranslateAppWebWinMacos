@@ -29,10 +29,10 @@ export function SourceEditor({ source, detected, textareaRef }: SourceEditorProp
   return (
     <section
       aria-label="Source text"
-      className="flex min-h-[220px] flex-col gap-3 rounded-card border border-border bg-card p-5 shadow-card md:min-h-[300px] md:p-6"
+      className="flex min-h-[220px] flex-col gap-3 rounded-card border-2 border-outline bg-card p-5 shadow-card md:min-h-[300px] md:p-6"
     >
       <header className="flex min-h-7 items-center justify-between gap-3">
-        <span className="text-[0.6875rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{label}</span>
+        <span className="text-[0.6875rem] font-black tracking-[0.14em] text-brand-strong uppercase">{label}</span>
         {source === AUTO_DETECT && detected && input.trim() && (
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
             <SparklesIcon aria-hidden="true" className="size-3.5" /> Detected {languageName(detected)}

@@ -31,7 +31,7 @@ function TurnBubble({ turn, onRetry }: { turn: Turn; onRetry: (turn: Turn) => vo
       <div
         className={cn(
           "flex max-w-[85%] flex-col gap-1.5 rounded-[1.25rem] px-4 py-3 md:max-w-[70%]",
-          mine ? "border border-border bg-card shadow-card" : "bg-muted",
+          mine ? "border-2 border-outline bg-card shadow-card" : "bg-muted",
         )}
       >
         <span className="flex items-center gap-2 text-[0.6875rem] font-medium text-muted-foreground">
@@ -178,7 +178,7 @@ export default function ConversationPage() {
             onClick={() => setPicker(who)}
             disabled={voiceActive}
             className={cn(
-              "flex min-w-0 items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left shadow-card hover:bg-muted disabled:opacity-60",
+              "tactile flex min-w-0 items-center gap-3 rounded-2xl bg-card px-4 py-3 text-left hover:bg-muted disabled:opacity-60",
               index === 1 && "col-start-3",
             )}
           >
@@ -219,7 +219,7 @@ export default function ConversationPage() {
 
       <form
         onSubmit={send}
-        className="sticky bottom-24 flex flex-col gap-3 rounded-card border border-border bg-card p-3 shadow-card md:bottom-6"
+        className="sticky bottom-24 flex flex-col gap-3 rounded-card border-2 border-outline bg-card p-3 shadow-card md:bottom-6"
       >
         <ToggleGroup
           type="single"
@@ -227,7 +227,7 @@ export default function ConversationPage() {
           onValueChange={(v) => v && setSpeaker(v as Speaker)}
           disabled={voiceActive}
           aria-label="Who is speaking"
-          className="flex gap-1 self-start rounded-full bg-muted p-1"
+          className="flex gap-1 self-start rounded-md bg-muted p-1"
         >
           {(["me", "them"] as const).map((who) => (
             <ToggleGroupItem key={who} value={who} size="sm">
@@ -273,7 +273,7 @@ export default function ConversationPage() {
             maxLength={1000}
             lang={languages[speaker]}
             placeholder={`${speaker === "me" ? "You say" : "They say"}, in ${languageName(languages[speaker])}`}
-            className="max-h-40 min-h-11 flex-1 resize-none rounded-2xl bg-muted px-4 py-2.5 outline-none field-sizing-content placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/40"
+            className="max-h-40 min-h-11 flex-1 resize-none rounded-md bg-muted px-4 py-2.5 outline-none field-sizing-content placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/40"
           />
           {gateway ? (
             <Button

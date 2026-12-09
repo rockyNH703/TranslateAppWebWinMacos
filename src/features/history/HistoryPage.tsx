@@ -42,7 +42,7 @@ function Row({ entry, saved }: { entry: HistoryEntry; saved: boolean }) {
 
   return (
     <li className="flex items-center gap-3 px-4 py-3 md:px-5">
-      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-foreground text-background">
         <Icon className="size-[18px]" strokeWidth={1.75} />
       </span>
       <button
@@ -147,7 +147,7 @@ export default function HistoryPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search history"
-                className="h-11 w-full rounded-full border border-border bg-card pr-4 pl-11 outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/40"
+                className="h-11 w-full rounded-md border-2 border-input bg-card pr-4 pl-11 outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring"
               />
             </label>
             <ToggleGroup
@@ -173,10 +173,10 @@ export default function HistoryPage() {
             <div className="flex flex-col gap-6">
               {groups.map((group) => (
                 <section key={group.label} aria-label={group.label}>
-                  <h2 className="mb-2 px-1 text-[0.6875rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                  <h2 className="mb-2 px-1 text-[0.6875rem] font-black tracking-[0.14em] text-brand-strong uppercase">
                     {group.label}
                   </h2>
-                  <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card shadow-card">
+                  <ul className="divide-y divide-border overflow-hidden rounded-card border-2 border-outline bg-card shadow-card">
                     {group.items.map((entry) => (
                       <Row key={entry.id} entry={entry} saved={savedKeys.has(phraseKey(entry))} />
                     ))}

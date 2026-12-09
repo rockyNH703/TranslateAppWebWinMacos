@@ -94,7 +94,7 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
 
       <section aria-label="Live transcript" aria-live="polite" className="min-h-28">
         {listening && (
-          <p className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-brand-strong uppercase">
+          <p className="mb-2 flex items-center gap-2 text-xs font-black tracking-[0.14em] text-brand-strong uppercase">
             <span aria-hidden="true" className="size-2 rounded-full bg-brand" /> Listening
           </p>
         )}
@@ -118,7 +118,7 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
           badge={
             showLive &&
             (listening || live.pending) && (
-              <span className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.14em] text-ink-muted uppercase">
+              <span className="flex items-center gap-1.5 text-xs font-black tracking-[0.14em] text-ink-muted uppercase">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-brand" /> Live
               </span>
             )
@@ -138,7 +138,7 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
         >
           {/* Only the in-order translated run is a live region (polite, not atomic): a screen reader hears each new
               sentence once and in order, never a later sentence that happened to finish first, nor the Retry button. */}
-          <p lang={showLive ? session.target : previous?.target} className="font-heading text-[1.625rem] leading-snug md:text-[1.875rem]">
+          <p lang={showLive ? session.target : previous?.target} className="font-heading text-[1.625rem] leading-snug font-bold md:text-[1.875rem]">
             <span aria-live="polite">{showLive ? live.lead.text : previous?.text}</span>
             {showLive &&
               live.segments.slice(live.lead.count).map((segment, i) => (
@@ -171,7 +171,7 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
       )}
 
       {asr.status === "error" && asr.error && (
-        <div role="alert" className="flex items-start gap-3 rounded-card border border-border bg-card p-5 shadow-card">
+        <div role="alert" className="flex items-start gap-3 rounded-card border-2 border-outline bg-card p-5 shadow-card">
           <MicOffIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand-strong" />
           <div className="flex flex-col gap-1">
             <p className="font-medium">{ASR_ERRORS[asr.error].title}</p>
@@ -210,7 +210,7 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
           aria-label={listening ? "Stop listening" : "Start listening"}
           aria-pressed={listening}
           className={cn(
-            "relative flex size-20 items-center justify-center rounded-full bg-brand-strong text-brand-foreground shadow-[0_10px_30px_-8px_var(--brand)] transition-transform outline-none focus-visible:ring-4 focus-visible:ring-ring/40 active:scale-95 disabled:opacity-60",
+            "relative flex size-20 items-center justify-center tactile rounded-full bg-brand text-brand-foreground outline-none focus-visible:ring-4 focus-visible:ring-ring disabled:opacity-60",
             listening && "pulse-ring",
           )}
         >

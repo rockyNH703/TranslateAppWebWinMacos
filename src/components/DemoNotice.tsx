@@ -17,7 +17,7 @@ export function DemoNotice({ tone = "light", className }: DemoNoticeProps) {
         <button
           type="button"
           className={cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium",
+            "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold",
             tone === "ink" ? "bg-ink-raised text-ink-foreground" : "bg-brand-soft text-brand-strong",
             className,
           )}

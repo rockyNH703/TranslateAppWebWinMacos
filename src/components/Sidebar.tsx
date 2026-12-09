@@ -22,14 +22,14 @@ function NavLink({ item, compact }: { item: NavItem; compact: boolean }) {
       href={item.path}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group relative flex h-11 items-center gap-3 rounded-full px-3.5 text-[0.9375rem] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-        active && "bg-card text-foreground shadow-card ring-1 ring-border hover:bg-card",
+        "group relative flex h-11 items-center gap-3 rounded-md px-3.5 text-[0.9375rem] font-bold text-foreground transition-colors hover:bg-muted hover:text-select-text",
+        active && "bg-select text-select-foreground hover:bg-select hover:text-select-foreground",
         compact && "justify-center px-0",
       )}
     >
       <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />
       <span className={cn(compact && "sr-only")}>{item.label}</span>
-      {active && !compact && <span aria-hidden="true" className="ml-auto size-1.5 rounded-full bg-brand" />}
+      {active && !compact && <span aria-hidden="true" className="ml-auto size-1.5 rounded-full bg-highlight" />}
     </Link>
   );
   if (!compact) return link;

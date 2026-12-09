@@ -71,7 +71,7 @@ export function TranslationCard({ target, sourceText, result, isLoading, isStale
         lang={result.target}
         dir={isRtl(result.target) ? "rtl" : "auto"}
         className={cn(
-          "font-heading text-[1.625rem] leading-snug font-normal text-pretty break-words transition-opacity md:text-[1.875rem]",
+          "font-heading text-[1.625rem] leading-snug font-bold text-pretty break-words transition-opacity md:text-[1.875rem]",
           isStale && "opacity-55",
         )}
       >

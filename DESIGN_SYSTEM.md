@@ -7,58 +7,73 @@ Canonical values live in code: [`src/index.css`](src/index.css) (tokens), [`src/
 If this file and the code disagree, the code wins and this file is corrected in the same commit.
 
 ## 1. Reference
-**Glossa – Translation App UI Kit** by DraftScreens (https://draftscreens.com/templates/glossa/figma). Rebuilt from the
-public page and 25 public 390×844 previews only (paid files not used; previews not committed): Glossa-based, not a pixel
-copy. Values are **observed** (public Glossa), **derived** (contrast fixes) or **design choice** (desktop, dark theme).
+**Visual theme: OllaConnect** (https://ollaconnect.com/, inspected in a real browser 2026-12-09; owner decision): white
+page, black ink, 2px black outlines with hard 4px offset shadows, red primary actions, blue for links and the active
+item, amber highlight shadows, Lato throughout. Layout, components, hierarchy, routes and behaviour are unchanged from
+the earlier Glossa-based structure (rebuilt from public material; paid kit not used). OllaConnect has no dark theme:
+the dark values are derived from the same identity. Values are **observed** (OllaConnect), **derived** (contrast fixes,
+dark theme) or **design choice**.
 
 ## 2. Colour tokens (CSS custom properties; Tailwind 4 `@theme inline` maps them to `bg-*`, `text-*`)
 | Token | Light | Dark | Use / note |
 |---|---|---|---|
-| `--background` | #fbfbfa | #111214 | page |
-| `--foreground` | #15171a | #f3f1ec | text (dark 16.6:1) |
-| `--card` | #ffffff | #1a1c1f | cards |
-| `--muted` / `--secondary` / `--accent` | #f1f1ee | #24272b | chips, tiles, hovers |
-| `--muted-foreground` | #6b6e75 | #9a9da4 | secondary text (derived: Glossa #80838a fails AA; #6b6e75 = 4.93:1) |
-| `--border` | #ebebe7 | #2a2d32 | hairlines |
-| `--input` | #e2e2dc | #34373d | input borders |
-| `--primary` | #15171a | #f3f1ec | primary button (ink) |
-| `--brand` | #ef4a23 | #ef4a23 | vermilion: marks, dots, toggles, focus ring (non-text) |
-| `--brand-strong` | #c4381a | #ff6b47 | vermilion text and brand buttons (derived 5.16:1) |
-| `--brand-soft` | #fde8e1 | #3a1d15 | selected rows |
-| `--brand-foreground` | #ffffff | #15171a | text on brand buttons |
-| `--ink` / `--ink-foreground` | #15171a / #f7f4ee | #22252a / #f3f1ec | the translation "ink card" |
-| `--ink-muted` / `--ink-raised` | #a3a6ad / #23262b | #a3a6ad / #2d3036 | secondary text and raised parts inside the ink card |
-| `--destructive` | #c4381a | #ff6b47 | destructive actions |
-| `--success` | #17805a | #3cc68f | success (derived: Glossa #1f9d6b fails on white) |
-| `--ring` | #ef4a23 | #ef4a23 | focus ring |
+| `--background` / `--card` | #ffffff / #ffffff | #0b0b0b / #161616 | page / cards (observed: white page and cards) |
+| `--foreground` | #000000 | #fafafa | text (observed: black ink) |
+| `--muted` / `--secondary` / `--accent` | #f5f5f5 | #262626 | chips, tiles, hovers |
+| `--muted-foreground` | #4d4d4d | #a3a3a3 | secondary text (observed rgba(0,0,0,.7) = #4d4d4d, 8.4:1) |
+| `--border` | #e5e5e5 | #2e2e2e | hairline dividers inside cards (observed #e5e5e5) |
+| `--outline` | #000000 | #e5e5e5 | 2px outline of cards, bars, inputs (observed 2px black) |
+| `--input` | #000000 | #fafafa | input borders |
+| `--shadow-hard` | #000000 | #3a3a3a | hard offset shadow colour (observed `4px 4px 0 #000`) |
+| `--primary` | #000000 | #fafafa | primary button, selected segment (black) |
+| `--brand` | #da291c | #da291c | red: primary/brand buttons, record button, toggles, dots (observed `--red`) |
+| `--brand-hover` | #b3211a | #b3211a | red hover (observed `--red-d`) |
+| `--brand-strong` | #c5251a | #ff6b5e | red text and eyebrow labels (derived: 5.75:1 on white, 5.3:1 on `--brand-soft`; dark 7:1) |
+| `--brand-soft` | #fef2f2 | #3b1210 | selected rows (observed red tint) |
+| `--brand-foreground` | #ffffff | #ffffff | text on red |
+| `--select` / `--select-foreground` | #1f4fd8 / #ffffff | same | active navigation fill (observed `--blue`, 6.6:1 with white) |
+| `--select-text` | #1f4fd8 | #8aa8ff | blue text: links, active tab label, nav hover (dark derived 7.7:1) |
+| `--highlight` | #fbbf24 | #fbbf24 | amber: hard shadow under the ink card and marks, active-nav dot (observed `--amber`) |
+| `--ring` | #d97706 | #fbbf24 | focus outline 3px, 1px offset (observed amber; light darkened to 3.2:1 for WCAG) |
+| `--ink` / `--ink-foreground` | #000000 / #ffffff | #1c1c1c / #fafafa | the translation "ink card" |
+| `--ink-muted` / `--ink-raised` | #bfbfbf / #262626 | #b3b3b3 / #303030 | secondary text and raised parts inside the ink card |
+| `--destructive` | #da291c | #ff6b5e | destructive actions |
+| `--success` | #15803d | #4ade80 | success (observed #15803d) |
 
 Theme: light / dark / system (Settings), applied before first paint by `public/theme-init.js` (no flash).
 
-## 3. Typography (self-hosted via Fontsource, OFL; works offline)
+## 3. Typography (self-hosted via Fontsource `@fontsource/lato`, OFL; works offline)
 | Role | Font | Where |
 |---|---|---|
-| UI and source text | **Onest** Variable (`--font-sans`) | everything by default |
-| Headings and translated text | **Fraunces** Variable (`--font-heading`) | page titles, ink card translation (large, warm white) |
-| Language codes | **Geist Mono** Variable (`--font-mono`) | small uppercase chips: EN, ES, PT |
+| Everything | **Lato** 400 / 700 / 900 (`--font-sans`, `--font-heading`) | UI and body 400; labels, buttons, nav, translations 700; headings and brand 900 |
+| Codes and counters | Lato with tabular figures (`--font-mono`) | language codes (900, tracked), character counter, times |
 
-Translated text: 1.625rem mobile, 1.875rem ≥768px, `leading-snug`, `text-balance`; `lang`/`dir` set per language.
+Headings 900 with -0.02em tracking (observed h1 900/-1px, h2 900/-0.6px). Eyebrow labels: 11px, 900, 0.14em tracking,
+uppercase, red (observed `.tag`). Translated text: 1.625rem mobile, 1.875rem ≥768px, Lato 700, `leading-snug`;
+`lang`/`dir` set per language.
 
 ## 4. Shape, spacing, elevation, icons
-4px grid. Radius base `--radius` 1rem: cards 22px, tiles and inputs 16px, chips/buttons/language bar pills (full).
-Language bar 56px tall with a 40px ink swap circle; icon buttons 40px circle (44px targets on touch); toggles 44×26
-vermilion. Soft card shadow from `--shadow-color`. Icons: Lucide, 1.75 stroke.
+4px grid (unchanged). Radius base `--radius` 0.75rem: cards 12px (observed), tiles 10–12px, inputs and badges 8px,
+buttons 6px (`rounded-control`, observed). Outlines 2px (`border-2 border-outline`). Elevation is a hard offset shadow,
+never a blur: `shadow-card` 4px 4px 0 `--shadow-hard`; `shadow-ink` 4px 4px 0 amber (black card); `shadow-mark` 2px
+amber (brand mark); `shadow-overlay` 6px (dialogs). **Tactile controls** (`tactile` utility: filled and
+outlined buttons, clickable cards, swap and mic buttons): 1.5px outline and a 3px hard shadow; hover lifts 1px (shadow
+4px), press pushes 1.5px into the page (shadow 1px); 150ms `cubic-bezier(0.23, 1, 0.32, 1)`; the lift only with a fine
+pointer; under reduced motion the shadow still answers, nothing moves. Ghost, link and on-ink buttons stay borderless. Language bar 56px tall with a 40px swap button; icon
+buttons 40px (44px targets on touch); toggles 44×26 red. Icons: Lucide, 1.75 stroke; icon tiles are black squares with
+a white icon (observed). Sizes and spacing are the same as before the theme change.
 
 ## 5. Components (web: `src/components`; shadcn/ui radix-nova base, restyled)
 | Component | Spec |
 |---|---|
-| `Button` | variants: `default` (ink), `brand` (vermilion strong), `outline`, `secondary`, `ghost`, `onInk` (inside ink card), `destructive`, `link`; sizes: `xs`, `sm`, `default`, `lg`, `icon`, `icon-sm`, `icon-lg` |
-| `InkCard` | the one translation card per screen: ink background, small vermilion corner bracket + language label, translated text in Fraunces, action row (`onInk` icon buttons: Listen, Copy, Save) |
-| `LangTag` | mono uppercase chip with the language code |
-| `LanguageBar` | pill with source and target language buttons and the ink swap circle (icon turns 180°) |
-| Source card | white card, uppercase label, large textarea, `0 / 5,000` counter (a short vermilion note at the limit), mic and clear buttons |
-| `Sidebar` / `TabBar` | navigation (see §7); active item = white pill with vermilion dot |
-| `Switch` | 44×26 vermilion toggle |
-| `ToggleGroup`, `Tooltip`, `Dialog`, `AlertDialog`, `Kbd`, `Skeleton`, `Empty`, `Toaster` (sonner) | shadcn primitives in the house style |
+| `Button` | 6px corners, 2px border, Lato 700; variants: `default` (black), `brand` (red, darker red on hover), `outline` (white, black border; inverts to black on hover), `secondary`, `ghost`, `onInk` (inside ink card), `destructive`, `link` (blue); sizes: `xs`, `sm`, `default`, `lg`, `icon`, `icon-sm`, `icon-lg` |
+| `InkCard` | the one translation card per screen: black, amber hard shadow, small red corner bracket + language label, translated text in Lato 700, action row (`onInk` icon buttons: Listen, Copy, Save) |
+| `LangTag` | uppercase language code chip, Lato 900 tracked; red when active |
+| `LanguageBar` | outlined bar (2px, hard shadow) with source and target language buttons and a black swap square with an amber mark shadow (icon turns 180°) |
+| Source card | white card, 2px outline, hard shadow, red eyebrow label, large textarea, `0 / 5,000` counter, mic and clear buttons |
+| `Sidebar` / `TabBar` | navigation (see §7); active item = blue fill with white text and an amber dot (Sidebar), blue label and dot (TabBar) |
+| `Switch` | 44×26 red toggle (dark grey when off) |
+| `ToggleGroup`, `Tooltip`, `Dialog`, `AlertDialog`, `Kbd`, `Skeleton`, `Empty`, `Toaster` (sonner) | shadcn primitives in the house style: selected segment black, dialogs and toasts outlined with hard shadows, empty-state icon in a black tile |
 | `ConfirmButton` | two-step destructive confirm |
 | `DemoNotice` | banner shown only in mock mode |
 
@@ -86,8 +101,9 @@ spinning); a screen that fails to render shows a reload card inside the shell, n
 Content max width 1120px; no horizontal scroll from 320px.
 
 ## 8. Motion and accessibility
-Motion only where it explains: swap icon 180°, slight button press, dialog fade, mic pulse while listening; all off under
-`prefers-reduced-motion`. WCAG 2.2 AA colours (§2), visible focus rings, skip link, landmarks, labelled controls, 40–44px
+Motion only where it explains: swap icon 180°, tactile lift and press on buttons and cards (§4), dialog fade, mic pulse
+while listening; all off under
+`prefers-reduced-motion`. WCAG 2.2 AA colours (§2), visible amber focus rings (3px), skip link, landmarks, labelled controls, 40–44px
 targets, live regions for translations and speech status, full keyboard use; axe-core checked in e2e tests.
 
 ## 9. Platform adaptations (only where the platform requires it)
@@ -109,8 +125,8 @@ targets, live regions for translations and speech status, full keyboard use; axe
 | Deep links | `+native-intent` strips query/hash; `?listen=1` auto-starts the mic only from in-app taps |
 
 **Known divergences to re-sync to this file once web is final** (mobile UI predates web-first):
-- Accent values: mobile `accentStrong` #d63b16 / `accentText` #c23512 (light), #ff6a45 / #ff7a58 (dark) vs web
-  `--brand-strong` #c4381a (light) / #ff6b47 (dark). Web values are the reference.
+- Theme: web now uses the OllaConnect theme (§1-§5: Lato, black outlines, hard shadows, red #da291c / blue #1f4fd8 /
+  amber #fbbf24); mobile still has the earlier vermilion Glossa values (`accentStrong` #d63b16 etc.). Web is the reference.
 - Tabs: mobile Translate / History / Saved / You vs web Translate / Conversation / Voice / History / Saved (+ Settings).
 - Mobile has screens web does not (onboarding, phrasebook, "You", my-languages): decide per feature in PROJECT_SPEC
   before replicating either way.

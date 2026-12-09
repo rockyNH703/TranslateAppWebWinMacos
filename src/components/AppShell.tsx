@@ -18,7 +18,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh">
       <a
         href="#main"
-        className="sr-only z-50 rounded-full bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+        className="sr-only z-50 rounded-control bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
       >
         Skip to content
       </a>
@@ -31,7 +31,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </header>
         )}
         {!online && (
-          <p role="status" className="mx-5 mt-4 flex items-center gap-2 rounded-full bg-muted px-4 py-2 text-sm md:mx-8">
+          <p role="status" className="mx-5 mt-4 flex items-center gap-2 rounded-md bg-muted px-4 py-2 text-sm md:mx-8">
             <WifiOffIcon aria-hidden="true" className="size-4" />
             You're offline. History and saved phrases still work; new translations need a connection.
           </p>
