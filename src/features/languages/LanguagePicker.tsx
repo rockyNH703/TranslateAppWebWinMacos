@@ -62,9 +62,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   const id = useId();
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-2">
-      <h3 id={id} className="px-1 text-[0.6875rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+      {/* A plain label, not a heading: a listbox group may only own options (axe aria-required-children). */}
+      <div id={id} className="px-1 text-[0.6875rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
         {title}
-      </h3>
+      </div>
       <div className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">{children}</div>
     </div>
   );

@@ -24,9 +24,10 @@ test("translates a phrase end to end and keeps it in history after a reload", as
   await expect(page.getByText("Where is the nearest pharmacy?")).toBeVisible();
 });
 
-test("works with the keyboard alone", async ({ page }) => {
+test("works with the keyboard alone", async ({ page, browserName }) => {
   await page.goto("/");
-  await page.keyboard.press("Tab");
+  // Safari (WebKit) moves focus to links only with Option+Tab unless the user changes a system setting.
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   await page.keyboard.press("Alt+KeyL");
   await expect(page.getByLabel("Text to translate")).toBeFocused();
@@ -53,6 +54,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
 
 for (const theme of ["light", "dark"] as const) {
   test(`has no serious accessibility violations (${theme})`, async ({ page }) => {
+    test.setTimeout(90_000); // six screens with a full axe scan each: slower engines need more than the default
     await setTheme(page, theme);
     for (const path of PAGES) {
       await page.goto(path);

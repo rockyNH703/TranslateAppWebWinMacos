@@ -26,8 +26,8 @@ describe("Language picker", () => {
   it("shows recent and popular languages and marks the current one", () => {
     useSettingsStore.setState({ recentLanguages: ["ja"] });
     setup();
-    expect(screen.getByRole("heading", { name: "Recent" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Popular" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Recent" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Popular" })).toBeInTheDocument();
     const selected = screen.getAllByRole("option", { selected: true });
     expect(selected.every((option) => option.textContent?.includes("Spanish"))).toBe(true);
   });
