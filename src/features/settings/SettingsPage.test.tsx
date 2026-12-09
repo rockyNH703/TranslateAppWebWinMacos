@@ -6,13 +6,12 @@ import { useSettingsStore } from "@/features/settings/settingsStore";
 import { renderWithProviders } from "@/test/render";
 
 describe("Settings page", () => {
-  it("changes theme, history and typing preferences", async () => {
+  it("changes theme and typing preferences", async () => {
     renderWithProviders(<SettingsPage />, { path: "/settings" });
     await userEvent.click(screen.getByRole("radio", { name: "Dark" }));
     expect(useSettingsStore.getState().theme).toBe("dark");
 
-    await userEvent.click(screen.getByRole("switch", { name: "Save history" }));
-    expect(useSettingsStore.getState().saveHistory).toBe(false);
+    expect(screen.queryByRole("switch", { name: "Save history" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("switch", { name: "Translate while typing" }));
     expect(useSettingsStore.getState().autoTranslate).toBe(false);
   });

@@ -7,11 +7,14 @@ import { PageHeader } from "@/components/PageHeader";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { toast } from "sonner";
+import { useServices } from "@/app/services";
+import { Button } from "@/components/ui/button";
 import { APP_NAME, APP_VERSION, env } from "@/config/env";
-import { useHistoryStore } from "@/features/history/historyStore";
+import { DeleteAccountButton } from "@/features/auth/DeleteAccountButton";
+import { useSessionStore } from "@/features/auth/sessionStore";
 import { LanguagePicker, type PickerSide } from "@/features/languages/LanguagePicker";
 import { languageName } from "@/features/languages/languages";
-import { useSavedStore } from "@/features/saved/savedStore";
 import { SPEECH_RATES, type ThemePreference, useSettingsStore } from "@/features/settings/settingsStore";
 import { comboKeys, SHORTCUTS } from "@/features/shortcuts/shortcuts";
 import { useSpeechVoices } from "@/hooks/useSpeechVoices";
@@ -58,6 +61,40 @@ function platformName(): string {
   return os === "macos" ? "macOS desktop" : os === "windows" ? "Windows desktop" : "Desktop";
 }
 
+function AccountGroup() {
+  const { auth } = useServices();
+  const user = useSessionStore((s) => s.user);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const signOut = async () => {
+    setSigningOut(true);
+    try {
+      await auth.signOut();
+      useSessionStore.getState().signedOut("signed-out");
+    } catch {
+      // The session cookie can only be ended by the server: stay signed in and say so.
+      toast.error("Couldn't sign out. Check your connection and try again.");
+      setSigningOut(false);
+    }
+  };
+
+  return (
+    <Group title="Account">
+      <Row label={user?.name || "Your account"} description={user?.email} control={null} />
+      <Row
+        label="Sign out"
+        description="Signs you out here and in this browser's other Verba tabs."
+        control={
+          <Button variant="outline" size="sm" onClick={() => void signOut()} disabled={signingOut}>
+            {signingOut ? "Signing out…" : "Sign out"}
+          </Button>
+        }
+      />
+      <Row label="Delete account" description="Removes your account for good. Asks for your password first." control={<DeleteAccountButton />} />
+    </Group>
+  );
+}
+
 export default function SettingsPage() {
   const settings = useSettingsStore(
     useShallow((s) => ({
@@ -65,25 +102,21 @@ export default function SettingsPage() {
       source: s.sourceLanguage,
       target: s.targetLanguage,
       autoTranslate: s.autoTranslate,
-      saveHistory: s.saveHistory,
       speechRate: s.speechRate,
       recent: s.recentLanguages,
     })),
   );
   const actions = useSettingsStore.getState();
-  const clearHistory = useHistoryStore((s) => s.clear);
-  const historyCount = useHistoryStore((s) => s.entries.length);
-  const clearSaved = useSavedStore((s) => s.clear);
-  const savedCount = useSavedStore((s) => s.phrases.length);
   const voices = useSpeechVoices();
   const [picker, setPicker] = useState<PickerSide | null>(null);
   const autoId = useId();
-  const historyId = useId();
 
   return (
     <>
       <PageHeader title="Settings" />
       <div className="flex max-w-3xl flex-col gap-7">
+        <AccountGroup />
+
         <Group title="Appearance">
           <Row
             label="Theme"
@@ -190,46 +223,11 @@ export default function SettingsPage() {
           />
         </Group>
 
-        <Group title="Privacy and data">
+        <Group title="Privacy">
           <Row
-            htmlFor={historyId}
-            label="Save history"
-            description="Keep translations on this device. Nothing is uploaded."
-            control={<Switch id={historyId} checked={settings.saveHistory} onCheckedChange={actions.setSaveHistory} />}
-          />
-          <Row
-            label="Clear history"
-            description={`${historyCount} ${historyCount === 1 ? "entry" : "entries"} on this device`}
-            control={
-              <ConfirmButton
-                size="sm"
-                variant="destructive"
-                disabled={historyCount === 0}
-                title="Clear all history?"
-                description="This removes every translation from this device. Saved phrases are kept."
-                confirmLabel="Clear history"
-                onConfirm={clearHistory}
-              >
-                Clear
-              </ConfirmButton>
-            }
-          />
-          <Row
-            label="Remove saved phrases"
-            description={`${savedCount} saved`}
-            control={
-              <ConfirmButton
-                size="sm"
-                variant="destructive"
-                disabled={savedCount === 0}
-                title="Remove all saved phrases?"
-                description="Every starred phrase is removed from this device."
-                confirmLabel="Remove all"
-                onConfirm={clearSaved}
-              >
-                Remove
-              </ConfirmButton>
-            }
+            label="Your translations aren't stored"
+            description="Text and translations stay in this tab's memory only, and are cleared when you sign out. Only your preferences are kept on this device."
+            control={null}
           />
         </Group>
 
@@ -263,7 +261,7 @@ export default function SettingsPage() {
           />
           <Row
             label="Reset settings"
-            description="Restore theme, languages and preferences. History and saved phrases stay."
+            description="Restore theme, languages and preferences. Your account is not affected."
             control={
               <ConfirmButton
                 size="sm"

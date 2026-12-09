@@ -7,7 +7,6 @@ import { useServices } from "@/app/services";
 import { InkCard } from "@/components/InkCard";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { useHistoryStore } from "@/features/history/historyStore";
 import { languageName } from "@/features/languages/languages";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { copyTranslation } from "@/features/translate/copyTranslation";
@@ -59,10 +58,9 @@ function useLevelBars() {
 
 function RecordedVoice() {
   const { translation, speechToText } = useServices();
-  const { source, target, saveHistory, rate, swapLanguages } = useSettingsStore(
-    useShallow((s) => ({ source: s.sourceLanguage, target: s.targetLanguage, saveHistory: s.saveHistory, rate: s.speechRate, swapLanguages: s.swapLanguages })),
+  const { source, target, rate, swapLanguages } = useSettingsStore(
+    useShallow((s) => ({ source: s.sourceLanguage, target: s.targetLanguage, rate: s.speechRate, swapLanguages: s.swapLanguages })),
   );
-  const addHistory = useHistoryStore((s) => s.add);
   const voices = useSpeechVoices();
   const { barsRef, onLevel } = useLevelBars();
 
@@ -71,11 +69,6 @@ function RecordedVoice() {
       const transcript = await speechToText.transcribe({ audio, language: source });
       const result = await translation.translate({ text: transcript.text, source: transcript.language || source, target });
       return { transcript, result };
-    },
-    onSuccess: ({ transcript, result }) => {
-      if (saveHistory) {
-        addHistory({ kind: "voice", sourceText: transcript.text, translatedText: result.text, source: result.source, target: result.target });
-      }
     },
   });
 

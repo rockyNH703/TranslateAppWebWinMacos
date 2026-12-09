@@ -118,7 +118,7 @@ export function useRealtimeAsr({ gateway, language, onLevel, onDone }: Options) 
       if (sessionRef.current !== session) return;
       sessionRef.current = null;
       teardown(session);
-      // A refused token must not be reused (it is kept across reloads): the next start gets a fresh session.
+      // A refused token must not be reused: the next start gets a fresh one (or finds the session has ended).
       if (error === "unauthorized") gateway?.invalidate();
       callbacks.current.onLevel?.(0);
       const { finals } = reduceAsrMessage(stateRef.current, { type: "final", text: stateRef.current.partial });

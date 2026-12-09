@@ -23,15 +23,29 @@ export interface HttpClientOptions {
   defaultTimeoutMs?: number;
   /** Per-request headers such as a short-lived session token. Provider secrets never live in the client. */
   getHeaders?: () => Record<string, string> | Promise<Record<string, string>>;
+  /** "include" sends the HttpOnly session cookie, also from the desktop app's own origin. */
+  credentials?: RequestCredentials;
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
-function statusError(status: number): AppError {
-  if (status === 429) return new AppError("rate-limited", "Rate limited.", { status });
-  if (status === 401 || status === 403) return new AppError("permission-denied", "Not authorised.", { status });
-  if (status >= 500) return new AppError("server", `Server error ${status}.`, { status });
-  return new AppError("invalid-request", `Request rejected with ${status}.`, { status });
+/** The error's kind from the status, plus the server's own code (`{code}` or `{error:{code}}`) and Retry-After. */
+async function statusError(response: Response): Promise<AppError> {
+  const { status } = response;
+  let code: string | undefined;
+  try {
+    const body = (await response.json()) as { code?: unknown; error?: { code?: unknown } } | null;
+    const raw = body?.code ?? body?.error?.code;
+    if (typeof raw === "string") code = raw;
+  } catch {
+    // not JSON: the status alone explains it
+  }
+  const wait = Number(response.headers.get("retry-after") ?? response.headers.get("x-retry-after"));
+  const options = { status, code, retryAfterSeconds: Number.isFinite(wait) && wait > 0 ? Math.ceil(wait) : undefined };
+  if (status === 429) return new AppError("rate-limited", "Rate limited.", options);
+  if (status === 401 || status === 403) return new AppError("permission-denied", "Not authorised.", options);
+  if (status >= 500) return new AppError("server", `Server error ${status}.`, options);
+  return new AppError("invalid-request", `Request rejected with ${status}.`, options);
 }
 
 /** Links an outer signal and a timeout into one controller (AbortSignal.any is missing in Safari 16). */
@@ -75,8 +89,9 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
           },
           body: hasBody ? JSON.stringify(request.body) : undefined,
           signal: link.signal,
+          ...(options.credentials ? { credentials: options.credentials } : {}),
         });
-        if (!response.ok) throw statusError(response.status);
+        if (!response.ok) throw await statusError(response);
 
         let data: unknown;
         try {

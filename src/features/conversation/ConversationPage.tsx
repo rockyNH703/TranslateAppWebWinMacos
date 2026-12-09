@@ -11,10 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { type Speaker, type Turn, useConversationStore } from "@/features/conversation/conversationStore";
-import { useHistoryStore } from "@/features/history/historyStore";
 import { LanguagePicker } from "@/features/languages/LanguagePicker";
 import { languageName } from "@/features/languages/languages";
-import { useSettingsStore } from "@/features/settings/settingsStore";
 import { ASR_ERRORS, prewarmLiveSpeech, useAsrSupports } from "@/features/voice/liveSpeech";
 import { useRealtimeAsr } from "@/features/voice/useRealtimeAsr";
 import { spokenSegments, useSegmentTranslation } from "@/features/voice/useSegmentTranslation";
@@ -72,8 +70,6 @@ export default function ConversationPage() {
   const { translation, gateway } = useServices();
   const { languages, turns } = useConversationStore(useShallow((s) => ({ languages: s.languages, turns: s.turns })));
   const store = useConversationStore.getState();
-  const saveHistory = useSettingsStore((s) => s.saveHistory);
-  const addHistory = useHistoryStore((s) => s.add);
   const [speaker, setSpeaker] = useState<Speaker>("me");
   const [draft, setDraft] = useState("");
   const [picker, setPicker] = useState<Speaker | null>(null);
@@ -82,9 +78,6 @@ export default function ConversationPage() {
 
   const finishTurn = (turn: Turn, translated: string) => {
     store.resolveTurn(turn.id, translated);
-    if (saveHistory) {
-      addHistory({ kind: "conversation", sourceText: turn.text, translatedText: translated, source: turn.from, target: turn.to });
-    }
     requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "end" }));
   };
 
@@ -161,7 +154,7 @@ export default function ConversationPage() {
             aria-label="Clear conversation"
             disabled={turns.length === 0}
             title="Clear this conversation?"
-            description="The messages on screen are removed. Anything already saved to history stays there."
+            description="The messages on screen are removed. Verba keeps no copy of them."
             confirmLabel="Clear"
             onConfirm={store.clear}
           >

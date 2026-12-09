@@ -1,5 +1,4 @@
-import { CircleAlertIcon, CopyIcon, RotateCcwIcon, StarIcon, Volume2Icon } from "lucide-react";
-import { toast } from "sonner";
+import { CircleAlertIcon, CopyIcon, RotateCcwIcon, Volume2Icon } from "lucide-react";
 import { copyTranslation } from "@/features/translate/copyTranslation";
 import { DemoNotice } from "@/components/DemoNotice";
 import { InkCard } from "@/components/InkCard";
@@ -8,7 +7,6 @@ import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isRtl, languageName } from "@/features/languages/languages";
-import { useIsSaved, useSavedStore } from "@/features/saved/savedStore";
 import { useSpeak } from "@/hooks/useSpeak";
 import { cn } from "@/lib/utils";
 import { modifierLabel } from "@/platform/platform";
@@ -17,7 +15,6 @@ import type { TranslateResult } from "@/services/translation/types";
 
 interface TranslationCardProps {
   target: string;
-  sourceText: string;
   result: TranslateResult | undefined;
   isLoading: boolean;
   isStale: boolean;
@@ -25,11 +22,11 @@ interface TranslationCardProps {
   onRetry: () => void;
 }
 
-function Action({ label, onClick, disabled, pressed, children }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: React.ReactNode }) {
+function Action({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="onInk" size="icon" aria-label={label} aria-pressed={pressed} onClick={onClick} disabled={disabled}>
+        <Button variant="onInk" size="icon" aria-label={label} onClick={onClick} disabled={disabled}>
           {children}
         </Button>
       </TooltipTrigger>
@@ -38,11 +35,8 @@ function Action({ label, onClick, disabled, pressed, children }: { label: string
   );
 }
 
-export function TranslationCard({ target, sourceText, result, isLoading, isStale, error, onRetry }: TranslationCardProps) {
+export function TranslationCard({ target, result, isLoading, isStale, error, onRetry }: TranslationCardProps) {
   const speaker = useSpeak();
-  const toggleSaved = useSavedStore((s) => s.toggle);
-  const phrase = result ? { sourceText, translatedText: result.text, source: result.source, target: result.target } : null;
-  const saved = useIsSaved(phrase);
   const canListen = speaker.canSpeak(target);
 
   let body: React.ReactNode;
@@ -108,17 +102,6 @@ export function TranslationCard({ target, sourceText, result, isLoading, isStale
             </Action>
             <Action label="Copy translation" onClick={() => void copyTranslation(result.text)}>
               <CopyIcon aria-hidden="true" />
-            </Action>
-            <Action
-              label={saved ? "Remove from saved" : "Save phrase"}
-              pressed={saved}
-              onClick={() => {
-                if (!phrase) return;
-                const nowSaved = toggleSaved(phrase);
-                toast.success(nowSaved ? "Saved to your phrases" : "Removed from saved");
-              }}
-            >
-              <StarIcon aria-hidden="true" className={cn(saved && "fill-brand text-brand")} />
             </Action>
           </>
         ) : undefined

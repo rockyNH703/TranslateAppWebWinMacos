@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import ConversationPage from "@/features/conversation/ConversationPage";
 import { useConversationStore } from "@/features/conversation/conversationStore";
 import { FakeSocket, fakeGateway, installLiveSpeechFakes, uninstallLiveSpeechFakes } from "@/features/voice/fakeLiveSpeech";
-import { useHistoryStore } from "@/features/history/historyStore";
 import { AppError } from "@/services/errors";
 import { createMockTranslationService } from "@/services/translation/mockTranslationService";
 import { renderWithProviders, testServices } from "@/test/render";
@@ -20,7 +19,6 @@ describe("Conversation page", () => {
 
     await userEvent.type(screen.getByLabelText(/Message from them/), "Gracias{Enter}");
     expect(await screen.findByText("Thank you")).toBeInTheDocument();
-    expect(useHistoryStore.getState().entries.map((e) => e.kind)).toEqual(["conversation", "conversation"]);
   });
 
   it("shows a retry when a turn fails", async () => {
@@ -62,7 +60,6 @@ describe("Conversation page", () => {
 
       expect(await screen.findByText("Hola")).toBeInTheDocument();
       expect(useConversationStore.getState().turns).toMatchObject([{ speaker: "me", text: "Hello", from: "en", to: "es", status: "done" }]);
-      expect(useHistoryStore.getState().entries.map((e) => e.kind)).toEqual(["conversation"]);
       expect(screen.getByRole("radio", { name: /Them/ })).toHaveAttribute("aria-checked", "true");
     });
 
@@ -92,7 +89,6 @@ describe("Conversation page", () => {
       expect(useConversationStore.getState().turns).toMatchObject([{ text: "Hello Thank you", status: "done", translation: "Hola Gracias" }]);
       expect(await screen.findByText("Hola Gracias")).toBeInTheDocument();
       expect(translate).toHaveBeenCalledTimes(2);
-      expect(useHistoryStore.getState().entries).toHaveLength(1);
     });
 
     it("reuses the sentences already translated when the turn ends first, and sends only the rest", async () => {

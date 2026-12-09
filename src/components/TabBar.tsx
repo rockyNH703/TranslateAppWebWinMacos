@@ -1,12 +1,10 @@
-import { HistoryIcon, LanguagesIcon, MicIcon, SettingsIcon, StarIcon } from "lucide-react";
+import { LanguagesIcon, MessagesSquareIcon, MicIcon } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
 
 const TABS = [
   { path: "/", label: "Translate", icon: LanguagesIcon },
-  { path: "/saved", label: "Saved", icon: StarIcon },
-  { path: "/history", label: "History", icon: HistoryIcon },
-  { path: "/settings", label: "Settings", icon: SettingsIcon },
+  { path: "/conversation", label: "Conversation", icon: MessagesSquareIcon },
 ] as const;
 
 function Tab({ path, label, icon: Icon }: (typeof TABS)[number]) {
@@ -28,7 +26,7 @@ function Tab({ path, label, icon: Icon }: (typeof TABS)[number]) {
   );
 }
 
-/** Small screens: Glossa's tab bar with the raised ink microphone in the middle. */
+/** Small screens: Glossa's tab bar with the raised ink microphone in the middle. Settings sits in the top bar. */
 export function TabBar() {
   const [location] = useLocation();
   return (
@@ -38,7 +36,6 @@ export function TabBar() {
     >
       <div className="mx-auto flex max-w-lg items-end px-2">
         <Tab {...TABS[0]} />
-        <Tab {...TABS[1]} />
         <div className="flex flex-1 justify-center">
           <Link
             href="/voice"
@@ -49,8 +46,7 @@ export function TabBar() {
             <MicIcon aria-hidden="true" className="size-6" strokeWidth={1.75} />
           </Link>
         </div>
-        <Tab {...TABS[2]} />
-        <Tab {...TABS[3]} />
+        <Tab {...TABS[1]} />
       </div>
     </nav>
   );

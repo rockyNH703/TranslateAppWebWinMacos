@@ -15,18 +15,19 @@ The translation backend exists but its API is not connected yet: the app runs on
 
 ## Features
 
+- **Accounts** (mandatory): sign in, create an account (email confirmation), forgot and reset password, sign out
+  (all tabs), delete account. Every screen needs a session; Cloudflare Turnstile protects the auth requests.
 - **Translate**: language bar with swap, translate-while-typing (or a Translate button), character count, copy,
-  listen (local text-to-speech), save, and clear loading, empty and error states.
+  listen, and clear loading, empty and error states.
 - **Languages**: searchable picker for 104 languages (English or native names, accent-insensitive), recent and
   popular sections, keyboard navigation.
-- **History**: stored on the device, search, type filters, grouped by day, open again, delete, clear (with
-  confirmation), and an off switch.
-- **Saved phrases**: star any translation; filter by language, listen, copy, remove.
+- **Privacy**: no translation content is stored on the device (no history, no saved phrases); text and results
+  live in memory and are cleared at sign-out.
 - **Voice**: real microphone recording with level meter and permission, no-device and unsupported states.
   Speech-to-text waits for the speech API (nothing is faked outside the labelled demo mode).
 - **Conversation**: two people, two languages, alternating turns, retry on failure.
-- **Settings**: theme (system, light, dark), default languages, typing behaviour, reading speed, privacy and data,
-  keyboard shortcuts, about.
+- **Settings**: account (sign out, delete), theme (system, light, dark), default languages, typing behaviour,
+  reading speed, privacy, keyboard shortcuts, about.
 - **Desktop**: single instance, remembered window size and position, native clipboard, native theme, macOS menu bar.
 
 ## Stack
@@ -72,8 +73,8 @@ the client bundle.
 src/
   app/          App root, routes, navigation, services context, theme sync
   components/   Shell (sidebar, tab bar), ink card, language tag, shared UI; ui/ holds shadcn primitives
-  features/     translate, languages, history, saved, voice, conversation, settings, shortcuts
-  services/     Translation and speech contracts, mock and live adapters, HTTP client, errors
+  features/     auth, translate, languages, voice, conversation, settings, shortcuts
+  services/     Auth, translation and speech contracts, mock and live adapters, gateway, HTTP client, errors
   platform/     Web vs desktop differences (clipboard, native menu events, native theme)
   hooks/ lib/   Small shared hooks and helpers
 src-tauri/      Rust shell, tauri.conf.json, capabilities, icons, macOS plist files
@@ -84,7 +85,7 @@ docs/           Design spec, API integration, desktop builds
 ## Deploying the web app
 
 `npm run build` produces a static site in `dist/`. Any static host works; configure a fallback to `index.html`
-so deep links such as `/history` load. Recommended response headers: a Content-Security-Policy matching the one
+so deep links such as `/voice` or `/reset-password?token=…` load. Recommended response headers: a Content-Security-Policy matching the one
 in `src-tauri/tauri.conf.json` (plus your API origin in `connect-src`), `X-Content-Type-Options: nosniff` and
 `Referrer-Policy: strict-origin-when-cross-origin`. No hosting credentials were provided, so the app has not
 been deployed yet.

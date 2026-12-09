@@ -21,8 +21,9 @@ const buttonVariants = cva(
         secondary: "tactile bg-secondary text-secondary-foreground hover:bg-secondary/70 aria-expanded:bg-secondary",
         ghost: `${PRESS} text-foreground hover:bg-muted aria-expanded:bg-muted`,
         onInk: `${PRESS} text-ink-foreground hover:bg-ink-raised focus-visible:ring-ink-foreground/40`,
-        destructive:
-          "tactile bg-destructive/10 text-destructive hover:bg-destructive/15 focus-visible:ring-destructive/25",
+        // Text in --brand-strong, the red derived for contrast on red tints (#da291c on the tint is only ~4.3:1). No darker
+        // hover tint: on a grey footer it drops below 4.5:1; the tactile lift is the hover cue.
+        destructive: "tactile bg-destructive/10 text-brand-strong focus-visible:ring-destructive/25",
         link: `${PRESS} text-select-text underline-offset-4 hover:underline`,
       },
       size: {

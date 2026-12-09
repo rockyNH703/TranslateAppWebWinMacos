@@ -12,8 +12,8 @@ export const WORD_END_DEBOUNCE_MS = 150;
 const WORD_END = /[\s.,!?;:。、！？]$/u;
 
 /**
- * Session-only state of the translate screen. The text survives navigation between pages but is not written to
- * disk (history is the user-controlled record).
+ * Session-only state of the translate screen. The text survives navigation between pages but is never written to
+ * disk, and it is cleared at sign-out.
  *
  * `input` is what the user typed; `requestText` is what gets translated. Typing updates `requestText` after a short
  * pause (when "translate while typing" is on); Ctrl/Cmd+Enter, retry and swap update it immediately.
@@ -22,7 +22,7 @@ interface TranslatorState {
   input: string;
   requestText: string;
   setInput: (text: string) => void;
-  /** Replaces the text and translates it immediately (used by swap and "open from history"). */
+  /** Replaces the text and translates it immediately (used by swap). */
   replaceInput: (text: string) => void;
   clearInput: () => void;
   submitNow: () => void;

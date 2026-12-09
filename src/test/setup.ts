@@ -1,9 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
+import { useSessionStore } from "@/features/auth/sessionStore";
 import { useConversationStore } from "@/features/conversation/conversationStore";
-import { useHistoryStore } from "@/features/history/historyStore";
-import { useSavedStore } from "@/features/saved/savedStore";
 import { DEFAULT_SETTINGS, useSettingsStore } from "@/features/settings/settingsStore";
 import { useTranslatorStore } from "@/features/translate/translatorStore";
 
@@ -36,10 +35,10 @@ window.scrollTo = () => {};
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
   window.matchMedia = defaultMatchMedia;
   useSettingsStore.setState({ ...DEFAULT_SETTINGS });
-  useHistoryStore.setState({ entries: [] });
-  useSavedStore.setState({ phrases: [] });
+  useSessionStore.setState({ status: "loading", user: null, notice: null, pendingEmail: null, pendingUnverified: false });
   useTranslatorStore.setState({ input: "", requestText: "" });
   useConversationStore.setState({ turns: [], languages: { me: "en", them: "es" } });
 });

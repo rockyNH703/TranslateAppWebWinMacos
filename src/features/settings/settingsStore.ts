@@ -11,7 +11,6 @@ export interface SettingsData {
   sourceLanguage: SourceLanguage;
   targetLanguage: string;
   autoTranslate: boolean;
-  saveHistory: boolean;
   speechRate: number;
   recentLanguages: string[];
 }
@@ -23,7 +22,6 @@ interface SettingsActions {
   /** Swaps the pair. With "Detect language" as source, the detected language (or English) takes its place. */
   swapLanguages: (detectedSource?: string) => void;
   setAutoTranslate: (value: boolean) => void;
-  setSaveHistory: (value: boolean) => void;
   setSpeechRate: (value: number) => void;
   clearRecentLanguages: () => void;
   resetSettings: () => void;
@@ -39,7 +37,6 @@ export const DEFAULT_SETTINGS: SettingsData = {
   sourceLanguage: AUTO_DETECT,
   targetLanguage: "es",
   autoTranslate: true,
-  saveHistory: true,
   speechRate: 1,
   recentLanguages: [],
 };
@@ -65,7 +62,6 @@ export function sanitizeSettings(raw: unknown): SettingsData {
     sourceLanguage: source,
     targetLanguage: target,
     autoTranslate: typeof data.autoTranslate === "boolean" ? data.autoTranslate : DEFAULT_SETTINGS.autoTranslate,
-    saveHistory: typeof data.saveHistory === "boolean" ? data.saveHistory : DEFAULT_SETTINGS.saveHistory,
     speechRate: rate,
     recentLanguages: recent,
   };
@@ -97,7 +93,6 @@ export const useSettingsStore = create<SettingsState>()(
           return { sourceLanguage: to, targetLanguage: from };
         }),
       setAutoTranslate: (autoTranslate) => set({ autoTranslate }),
-      setSaveHistory: (saveHistory) => set({ saveHistory }),
       setSpeechRate: (speechRate) => set({ speechRate }),
       clearRecentLanguages: () => set({ recentLanguages: [] }),
       resetSettings: () => set({ ...DEFAULT_SETTINGS }),
@@ -111,7 +106,6 @@ export const useSettingsStore = create<SettingsState>()(
         sourceLanguage: s.sourceLanguage,
         targetLanguage: s.targetLanguage,
         autoTranslate: s.autoTranslate,
-        saveHistory: s.saveHistory,
         speechRate: s.speechRate,
         recentLanguages: s.recentLanguages,
       }),

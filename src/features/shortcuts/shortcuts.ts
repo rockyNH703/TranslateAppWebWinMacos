@@ -9,8 +9,6 @@ export type ShortcutAction =
   | "go-translate"
   | "go-conversation"
   | "go-voice"
-  | "go-history"
-  | "go-saved"
   | "go-settings";
 
 /** "Mod" is Cmd on macOS and Ctrl elsewhere. */
@@ -40,8 +38,6 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { action: "go-translate", label: "Go to Translate", desktop: { key: "1", mod: true }, web: { key: "1", alt: true } },
   { action: "go-conversation", label: "Go to Conversation", desktop: { key: "2", mod: true }, web: { key: "2", alt: true } },
   { action: "go-voice", label: "Go to Voice", desktop: { key: "3", mod: true }, web: { key: "3", alt: true } },
-  { action: "go-history", label: "Go to History", desktop: { key: "4", mod: true }, web: { key: "4", alt: true } },
-  { action: "go-saved", label: "Go to Saved", desktop: { key: "5", mod: true }, web: { key: "5", alt: true } },
   { action: "go-settings", label: "Open Settings", ...same({ key: ",", mod: true }) },
 ];
 

@@ -39,7 +39,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <EmptyHeader>
           <EmptyTitle>{stale ? "Verba was updated" : "This screen hit a problem"}</EmptyTitle>
           <EmptyDescription>
-            {stale ? "Reload to get the latest version. Your history and saved phrases stay on this device." : "Reload the page to try again. Your history and saved phrases are safe."}
+            {stale ? "Reload to get the latest version. You stay signed in." : "Reload the page to try again. You stay signed in."}
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>

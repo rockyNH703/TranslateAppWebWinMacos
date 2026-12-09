@@ -1,11 +1,10 @@
 import { CircleAlertIcon, CopyIcon, KeyboardIcon, MessagesSquareIcon, MicIcon, MicOffIcon, RotateCcwIcon, SquareIcon, Volume2Icon } from "lucide-react";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import { Link } from "wouter";
 import { useShallow } from "zustand/react/shallow";
 import { InkCard } from "@/components/InkCard";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { useHistoryStore } from "@/features/history/historyStore";
 import { languageName } from "@/features/languages/languages";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { copyTranslation } from "@/features/translate/copyTranslation";
@@ -28,10 +27,9 @@ interface Shown {
 }
 
 export function LiveVoice({ gateway }: { gateway: Gateway }) {
-  const { source, target, saveHistory, swapLanguages } = useSettingsStore(
-    useShallow((s) => ({ source: s.sourceLanguage, target: s.targetLanguage, saveHistory: s.saveHistory, swapLanguages: s.swapLanguages })),
+  const { source, target, swapLanguages } = useSettingsStore(
+    useShallow((s) => ({ source: s.sourceLanguage, target: s.targetLanguage, swapLanguages: s.swapLanguages })),
   );
-  const addHistory = useHistoryStore((s) => s.add);
   const speaker = useSpeak();
   const barsRef = useRef<HTMLDivElement>(null);
   const levels = useRef<number[]>(Array.from({ length: BAR_COUNT }, () => 0));
@@ -58,21 +56,10 @@ export function LiveVoice({ gateway }: { gateway: Gateway }) {
   const showLive = live.segments.length > 0;
   const result: Shown | null = showLive ? (!listening && live.complete ? { sourceText: live.sourceText, text: live.text, target: session.target } : null) : previous;
 
-  // One history entry per session (the whole transcript and its whole translation), once it is final.
-  const savedRef = useRef(false);
-  const sessionOver = !listening && !busy;
-  useEffect(() => {
-    if (!sessionOver || !live.complete || savedRef.current) return;
-    savedRef.current = true;
-    const first = live.segments[0].result;
-    if (saveHistory && first) addHistory({ kind: "voice", sourceText: live.sourceText, translatedText: live.text, source: first.source, target: first.target });
-  }, [sessionOver, live.complete, live.segments, live.sourceText, live.text, saveHistory, addHistory]);
-
   const start = () => {
     if (live.complete) setPrevious({ sourceText: live.sourceText, text: live.text, target: session.target });
     else if (showLive) setPrevious(null);
     live.reset();
-    savedRef.current = false;
     setSession({ source, target });
     asr.start();
   };

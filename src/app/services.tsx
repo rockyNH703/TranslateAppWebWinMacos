@@ -1,6 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
-import { env } from "@/config/env";
+import { type AppEnv, env } from "@/config/env";
+import { useSessionStore } from "@/features/auth/sessionStore";
+import { type AuthService, createAuthService } from "@/services/auth";
 import { createGateway, type Gateway } from "@/services/gateway/gateway";
 import { createSpeechToTextService, type SpeechToTextService } from "@/services/speech/speechToText";
 import { createTranslationService } from "@/services/translation";
@@ -12,14 +14,20 @@ export interface AppServices {
   speechToText: SpeechToTextService;
   /** The TranslateApp gateway in live mode (realtime ASR, gateway voices); null in demo mode. */
   gateway: Gateway | null;
+  /** Accounts: every screen of the app needs a signed-in user. */
+  auth: AuthService;
 }
 
-export function createDefaultServices(): AppServices {
-  const gateway = env.apiMode === "live" && env.apiBaseUrl ? createGateway(env.apiBaseUrl) : null;
+export function createDefaultServices(config: AppEnv = env): AppServices {
+  const gateway =
+    config.apiMode === "live" && config.apiBaseUrl
+      ? createGateway(config.apiBaseUrl, { onSignedOut: () => useSessionStore.getState().signedOut("expired") })
+      : null;
   return {
-    translation: createTranslationService(env, gateway),
-    speechToText: createSpeechToTextService(env.apiMode),
+    translation: createTranslationService(config, gateway),
+    speechToText: createSpeechToTextService(config.apiMode),
     gateway,
+    auth: createAuthService(config),
   };
 }
 

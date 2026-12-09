@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Suspense, useEffect, useState } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import { type AppServices, createDefaultServices, createQueryClient, ServicesContext } from "@/app/services";
@@ -10,6 +10,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { SessionGate } from "@/features/auth/SessionGate";
 import { LazyLanguagePicker } from "@/features/languages/lazyPicker";
 import TranslatePage from "@/features/translate/TranslatePage";
 import { preloadable } from "@/lib/preloadable";
@@ -18,10 +19,8 @@ import { preloadable } from "@/lib/preloadable";
 // the first paint, so moving between screens never waits on the network (and an open tab survives a deploy).
 const ConversationPage = preloadable(() => import("@/features/conversation/ConversationPage"));
 const VoicePage = preloadable(() => import("@/features/voice/VoicePage"));
-const HistoryPage = preloadable(() => import("@/features/history/HistoryPage"));
-const SavedPage = preloadable(() => import("@/features/saved/SavedPage"));
 const SettingsPage = preloadable(() => import("@/features/settings/SettingsPage"));
-const PREFETCH = [ConversationPage, VoicePage, HistoryPage, SavedPage, SettingsPage, LazyLanguagePicker];
+const PREFETCH = [ConversationPage, VoicePage, SettingsPage, LazyLanguagePicker];
 
 const IDLE_PREFETCH_TIMEOUT_MS = 2000;
 
@@ -79,8 +78,6 @@ export function AppRoutes() {
             <Route path="/" component={TranslatePage} />
             <Route path="/conversation" component={ConversationPage} />
             <Route path="/voice" component={VoicePage} />
-            <Route path="/history" component={HistoryPage} />
-            <Route path="/saved" component={SavedPage} />
             <Route path="/settings" component={SettingsPage} />
             <Route component={NotFound} />
           </Switch>
@@ -92,17 +89,21 @@ export function AppRoutes() {
 
 interface AppProps {
   services?: AppServices;
+  /** Tests pass their own to inspect the cache. */
+  queryClient?: QueryClient;
 }
 
-export function App({ services }: AppProps) {
-  const [queryClient] = useState(createQueryClient);
+export function App({ services, queryClient: givenClient }: AppProps) {
+  const [queryClient] = useState(() => givenClient ?? createQueryClient());
   const [appServices] = useState(() => services ?? createDefaultServices());
   return (
     <QueryClientProvider client={queryClient}>
       <ServicesContext.Provider value={appServices}>
         <TooltipProvider delayDuration={400}>
           <ThemeSync />
-          <AppRoutes />
+          <SessionGate>
+            <AppRoutes />
+          </SessionGate>
           <Toaster position="bottom-center" />
         </TooltipProvider>
       </ServicesContext.Provider>

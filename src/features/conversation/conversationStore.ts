@@ -27,7 +27,7 @@ interface ConversationState {
   clear: () => void;
 }
 
-/** A face-to-face session. Kept in memory: each finished turn is also written to history when history is on. */
+/** A face-to-face session. Kept in memory only and cleared at sign-out; nothing is written to the device. */
 export const useConversationStore = create<ConversationState>()((set, get) => ({
   languages: { me: "en", them: "es" },
   turns: [],

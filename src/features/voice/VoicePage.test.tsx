@@ -5,7 +5,6 @@ import { FakeSocket, fakeGateway, installLiveSpeechFakes, uninstallLiveSpeechFak
 import VoicePage from "@/features/voice/VoicePage";
 import { mapMediaError } from "@/features/voice/useRecorder";
 import { useSettingsStore } from "@/features/settings/settingsStore";
-import { useHistoryStore } from "@/features/history/historyStore";
 import { AppError } from "@/services/errors";
 import { createMockTranslationService } from "@/services/translation/mockTranslationService";
 import { renderWithProviders, testServices } from "@/test/render";
@@ -100,7 +99,7 @@ describe("Voice page", () => {
       return { user, translate, socket: FakeSocket.instances[0] };
     }
 
-    it("translates each sentence while the user speaks; Stop shows the whole translation at once and saves one history entry", async () => {
+    it("translates each sentence while the user speaks; Stop shows the whole translation at once", async () => {
       const { user, translate, socket } = await startListening();
       act(() => socket.receive({ type: "final", text: "Hello" }));
       const card = await screen.findByRole("region", { name: "Translation" });
@@ -117,10 +116,9 @@ describe("Voice page", () => {
       expect(translate).toHaveBeenCalledTimes(2);
       expect(within(card).getByRole("button", { name: "Copy translation" })).toBeInTheDocument();
       expect(within(card).queryByText("Live")).not.toBeInTheDocument();
-      expect(useHistoryStore.getState().entries).toHaveLength(0); // saved once the session is over
 
       act(() => socket.receive({ type: "committed" }));
-      expect(useHistoryStore.getState().entries).toMatchObject([{ kind: "voice", sourceText: "Hello Thank you", translatedText: "Hola Gracias" }]);
+      expect(within(card).getByText("Hola Gracias")).toBeInTheDocument();
       expect(translate).toHaveBeenCalledTimes(2);
     });
 

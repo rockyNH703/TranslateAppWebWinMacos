@@ -1,12 +1,4 @@
-import {
-  HistoryIcon,
-  LanguagesIcon,
-  type LucideIcon,
-  MessagesSquareIcon,
-  MicIcon,
-  SettingsIcon,
-  StarIcon,
-} from "lucide-react";
+import { LanguagesIcon, type LucideIcon, MessagesSquareIcon, MicIcon, SettingsIcon } from "lucide-react";
 import type { ShortcutAction } from "@/features/shortcuts/shortcuts";
 
 export interface NavItem {
@@ -20,8 +12,6 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   { path: "/", label: "Translate", icon: LanguagesIcon, shortcut: "go-translate" },
   { path: "/conversation", label: "Conversation", icon: MessagesSquareIcon, shortcut: "go-conversation" },
   { path: "/voice", label: "Voice", icon: MicIcon, shortcut: "go-voice" },
-  { path: "/history", label: "History", icon: HistoryIcon, shortcut: "go-history" },
-  { path: "/saved", label: "Saved", icon: StarIcon, shortcut: "go-saved" },
 ];
 
 export const SETTINGS_NAV: NavItem = { path: "/settings", label: "Settings", icon: SettingsIcon, shortcut: "go-settings" };

@@ -28,12 +28,14 @@ export function useCommand(handler: (command: PageCommand) => void): void {
   }, []);
 }
 
-const MENU_TO_ACTION: Record<MenuId, ShortcutAction | "new-translation"> = {
+const MENU_TO_ACTION: Record<MenuId, ShortcutAction | "new-translation" | null> = {
   "nav:translate": "go-translate",
   "nav:conversation": "go-conversation",
   "nav:voice": "go-voice",
-  "nav:history": "go-history",
-  "nav:saved": "go-saved",
+  // shortcut: History and Saved are gone, but the native menu (src-tauri/src/menu.rs) still lists them until the
+  // desktop build is updated; their clicks do nothing.
+  "nav:history": null,
+  "nav:saved": null,
   "nav:settings": "go-settings",
   "action:new-translation": "new-translation",
   "action:swap-languages": "swap-languages",
@@ -79,7 +81,10 @@ export function useGlobalShortcuts(): void {
       run.current(action);
     };
     window.addEventListener("keydown", onKeyDown);
-    const stopMenu = onMenuAction((id) => run.current(MENU_TO_ACTION[id]));
+    const stopMenu = onMenuAction((id) => {
+      const action = MENU_TO_ACTION[id];
+      if (action) run.current(action);
+    });
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       stopMenu();

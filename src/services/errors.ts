@@ -9,18 +9,32 @@ export type AppErrorKind =
   | "rate-limited"
   | "server"
   | "permission-denied"
+  | "signed-out"
   | "unknown";
+
+interface AppErrorOptions {
+  status?: number;
+  /** The server's machine-readable code, e.g. "USER_ALREADY_EXISTS" from the auth service. */
+  code?: string;
+  /** How long the server asked the client to wait (Retry-After), in seconds. */
+  retryAfterSeconds?: number;
+  cause?: unknown;
+}
 
 /** One error type for every service, so the UI can explain failures without knowing the adapter. */
 export class AppError extends Error {
   readonly kind: AppErrorKind;
   readonly status: number | undefined;
+  readonly code: string | undefined;
+  readonly retryAfterSeconds: number | undefined;
 
-  constructor(kind: AppErrorKind, message: string, options?: { status?: number; cause?: unknown }) {
+  constructor(kind: AppErrorKind, message: string, options?: AppErrorOptions) {
     super(message, { cause: options?.cause });
     this.name = "AppError";
     this.kind = kind;
     this.status = options?.status;
+    this.code = options?.code;
+    this.retryAfterSeconds = options?.retryAfterSeconds;
   }
 }
 
@@ -48,6 +62,7 @@ const FRIENDLY: Record<AppErrorKind, string> = {
   "rate-limited": "Too many requests in a short time. Wait a moment and try again.",
   server: "The translation service had a problem. Try again in a moment.",
   "permission-denied": "Your session couldn't be confirmed. Reload the page and try again.",
+  "signed-out": "You're signed out. Sign in again to continue.",
   unknown: "Something went wrong. Try again.",
 };
 

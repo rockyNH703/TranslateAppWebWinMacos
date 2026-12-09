@@ -6,7 +6,11 @@ import "@/index.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/app/App";
+import { wipeLegacyContent } from "@/lib/persist";
 import { os, runtime } from "@/platform/platform";
+
+// Older versions kept history and saved phrases on the device; the product now stores no translation content.
+wipeLegacyContent();
 
 // Lets CSS adapt to the host (e.g. desktop scrollbars) without JS branches in components.
 document.documentElement.dataset.platform = runtime === "desktop" ? os : "web";

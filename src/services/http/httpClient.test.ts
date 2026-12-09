@@ -32,6 +32,22 @@ describe("http client", () => {
     await expect(client.request({ path: "/" }, parseText)).rejects.toMatchObject({ kind, status });
   });
 
+  it("keeps the server's error code and Retry-After, and sends cookies when asked", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ code: "USER_ALREADY_EXISTS", message: "exists" }), { status: 422, headers: { "Retry-After": "7" } }),
+    );
+    const client = createHttpClient({ baseUrl: "https://x", fetchImpl, credentials: "include" });
+    await expect(client.request({ path: "/", body: {} }, parseText)).rejects.toMatchObject({
+      kind: "invalid-request",
+      status: 422,
+      code: "USER_ALREADY_EXISTS",
+      retryAfterSeconds: 7,
+    });
+    expect((fetchImpl.mock.calls[0] as [string, RequestInit])[1].credentials).toBe("include");
+    const plain = createHttpClient({ baseUrl: "https://x", fetchImpl: vi.fn().mockResolvedValue(new Response("<html>", { status: 500 })) });
+    await expect(plain.request({ path: "/" }, parseText)).rejects.toMatchObject({ kind: "server", code: undefined });
+  });
+
   it("rejects bodies that are not JSON or not the expected shape", async () => {
     const bad = createHttpClient({ baseUrl: "https://x", fetchImpl: vi.fn().mockResolvedValue(new Response("<html>")) });
     await expect(bad.request({ path: "/" }, parseText)).rejects.toMatchObject({ kind: "invalid-response" });

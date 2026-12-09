@@ -66,8 +66,8 @@ a white icon (observed). Sizes and spacing are the same as before the theme chan
 ## 5. Components (web: `src/components`; shadcn/ui radix-nova base, restyled)
 | Component | Spec |
 |---|---|
-| `Button` | 6px corners, 2px border, Lato 700; variants: `default` (black), `brand` (red, darker red on hover), `outline` (white, black border; inverts to black on hover), `secondary`, `ghost`, `onInk` (inside ink card), `destructive`, `link` (blue); sizes: `xs`, `sm`, `default`, `lg`, `icon`, `icon-sm`, `icon-lg` |
-| `InkCard` | the one translation card per screen: black, amber hard shadow, small red corner bracket + language label, translated text in Lato 700, action row (`onInk` icon buttons: Listen, Copy, Save) |
+| `Button` | 6px corners, 2px border, Lato 700; variants: `default` (black), `brand` (red, darker red on hover), `outline` (white, black border; inverts to black on hover), `secondary`, `ghost`, `onInk` (inside ink card), `destructive` (red tint, text in `--brand-strong` for contrast), `link` (blue); sizes: `xs`, `sm`, `default`, `lg`, `icon`, `icon-sm`, `icon-lg` |
+| `InkCard` | the one translation card per screen: black, amber hard shadow, small red corner bracket + language label, translated text in Lato 700, action row (`onInk` icon buttons: Listen, Copy) |
 | `LangTag` | uppercase language code chip, Lato 900 tracked; red when active |
 | `LanguageBar` | outlined bar (2px, hard shadow) with source and target language buttons and a black swap square with an amber mark shadow (icon turns 180°) |
 | Source card | white card, 2px outline, hard shadow, red eyebrow label, large textarea, `0 / 5,000` counter, mic and clear buttons |
@@ -76,16 +76,29 @@ a white icon (observed). Sizes and spacing are the same as before the theme chan
 | `ToggleGroup`, `Tooltip`, `Dialog`, `AlertDialog`, `Kbd`, `Skeleton`, `Empty`, `Toaster` (sonner) | shadcn primitives in the house style: selected segment black, dialogs and toasts outlined with hard shadows, empty-state icon in a black tile |
 | `ConfirmButton` | two-step destructive confirm |
 | `DemoNotice` | banner shown only in mock mode |
+| `AuthLayout` (`src/features/auth`) | signed-out screens: brand mark (and `DemoNotice`) on top, one white card (2px outline, `shadow-card`, 20px padding, 32px from 640px) max 448px wide, centred, with an h1 (Lato 900, 1.75rem), a short muted description and the form; links to the neighbouring screens under the card. No app navigation |
+| `Field` / `PasswordField` | bold label above (optional item on the label line, e.g. "Forgot password?"), 44px input with 2px `--input` border and amber focus ring, 16px text; hint and error under it, both in the input's accessible description; error in red with an icon and `aria-invalid` (red border). Password: show/hide toggle (`ghost` icon button, `aria-pressed`) inside the field |
+| `FormAlert` / `StatusNote` | form-level problem: 2px red outline, red icon, bold text, `role="alert"`; calm notice (signed out, link sent): muted tile with an info icon, `role="status"` |
+| Auth links | blue (`--select-text`), bold, underlined (never colour alone) |
+| `CaptchaSlot` | Cloudflare Turnstile widget (65px reserved, `flexible` size, `compact` under 300px), theme from the app; nothing in demo mode |
+| `DeleteAccountButton` | `destructive` button → AlertDialog with a password field (error stays in the dialog, focus returns to the field); confirm is `destructive`, both buttons disabled while deleting |
 
 ## 6. Screens and interaction patterns (web routes)
 | Route | Screen | Key interactions |
 |---|---|---|
-| `/` | Translate | type → debounced live translation into the ink card; swap; language picker (filtered to gateway-supported languages in live mode); Listen/Copy/Save; quick tiles (Conversation, Voice, History); Recent list; Ctrl+Enter translates now |
+| `/sign-in` | Sign in | email, password (show/hide, "Forgot password?" on its label line), Turnstile, red Sign in; a status line says why the user is here (signed out, session ended, account deleted, signed out in another tab, password changed, expired link); returns to `?next=` (app paths only) |
+| `/sign-up` | Create your account | name, email, password (hint "At least 10 characters."), Turnstile, red Create account → `/check-email` |
+| `/check-email` | Check your email / Confirm your email | the address in bold, spam hint, Turnstile, outline "Resend link" (disabled with "in N s" for 60 s after each send; available at once when sent here by an unconfirmed sign-in); demo mode adds "Confirm email (demo)" |
+| `/forgot-password` | Reset your password | email, Turnstile, red Send reset link; afterwards the same status line for every address ("If an account exists for …") |
+| `/reset-password` | Choose a new password / This link has expired | token read once and removed from the address bar; new password (show/hide, hint); success → Sign in with "Your password was changed"; invalid or missing token → "Request a new link" |
+| `/` | Translate | type → debounced live translation into the ink card; swap; language picker (filtered to gateway-supported languages in live mode); Listen/Copy; quick tiles (Conversation, Voice); Ctrl+Enter translates now |
 | `/voice` | Voice (live speech) | big ink mic button (pulses while listening); live transcript with partial words; the ink card appears with the first confirmed sentence and grows sentence by sentence in order (a pending sentence is a muted "…", a static vermilion-dot "LIVE" badge while listening or translating, no animation); a failed sentence keeps its source text with an inline Retry and a short alert line in the card; Listen/Copy appear once the translation is complete; the translation paragraph is a polite, non-atomic live region (new sentences only); waveform bars; clear error cards (mic denied, no device, busy, connection lost) |
 | `/conversation` | Conversation | two speakers ("You"/"They"), each with a language; typed or spoken turns translated into the other language; the composer mic listens in the active speaker's language (live partial line above the input, speaker and languages locked while listening; disabled in demo mode) |
-| `/history` | History | grouped by day, kind icons (text/voice/conversation), clear all (confirm), max 300 |
-| `/saved` | Saved phrases | starred translations, Listen/Copy/remove, max 500 |
-| `/settings` | Settings | theme, speech rate, save history toggle, keyboard shortcuts list |
+| `/settings` | Settings | Account first (name, email; Sign out; Delete account with password), then theme, default languages, typing, speech rate, Privacy ("Your translations aren't stored"), keyboard shortcuts, about |
+
+History and Saved phrases were removed in P2 (no content on the device). Every app route needs a session; while it is
+restored the brand mark and a card skeleton show (never a flash of Sign in); if it can't be checked, a card says so with
+"Try again".
 
 States for every screen: loading = skeletons; empty = `Empty` with one clear action; error = card with icon, plain
 message per error kind and "Try again"; offline banner (and the ink card says it can't reach the service instead of
@@ -94,9 +107,10 @@ spinning); a screen that fails to render shows a reload card inside the shell, n
 ## 7. Responsive behaviour (web and desktop)
 | Width | Layout |
 |---|---|
-| ≥1024px | labelled sidebar (Translate, Conversation, Voice, History, Saved; Settings at bottom); Translate: source and ink cards side by side |
+| ≥1024px | labelled sidebar (Translate, Conversation, Voice; Settings at bottom); Translate: source and ink cards side by side |
 | 768–1023px | icon rail with tooltips and shortcut hints |
-| <768px | Glossa phone layout: stacked cards, bottom tab bar with the raised ink microphone |
+| <768px | Glossa phone layout: stacked cards, bottom tab bar Translate · raised ink microphone (Voice) · Conversation; Settings is a 44px gear in the top bar |
+| auth screens | one centred card at every width (no navigation) |
 
 Content max width 1120px; no horizontal scroll from 320px.
 
@@ -127,9 +141,11 @@ targets, live regions for translations and speech status, full keyboard use; axe
 **Known divergences to re-sync to this file once web is final** (mobile UI predates web-first):
 - Theme: web now uses the OllaConnect theme (§1-§5: Lato, black outlines, hard shadows, red #da291c / blue #1f4fd8 /
   amber #fbbf24); mobile still has the earlier vermilion Glossa values (`accentStrong` #d63b16 etc.). Web is the reference.
-- Tabs: mobile Translate / History / Saved / You vs web Translate / Conversation / Voice / History / Saved (+ Settings).
+- Tabs: mobile Translate / History / Saved / You vs web Translate / Conversation / Voice (+ Settings); P2 removes
+  History and Saved and adds the auth screens (§6).
 - Mobile has screens web does not (onboarding, phrasebook, "You", my-languages): decide per feature in PROJECT_SPEC
   before replicating either way.
 
 ## 10. Not reproduced from Glossa
-Camera, scan, documents, practice, insights, paid plan, sign-in, notifications; kit placeholder photos.
+Camera, scan, documents, practice, insights, paid plan, notifications; kit placeholder photos. (Sign-in exists since
+P2, in the house style above, not Glossa's.)

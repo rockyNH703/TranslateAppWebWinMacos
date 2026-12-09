@@ -14,16 +14,16 @@ describe("settings store", () => {
       sourceLanguage: "pt",
       targetLanguage: "klingon",
       autoTranslate: "yes",
-      saveHistory: false,
+      saveHistory: false, // a setting from before accounts: dropped
       speechRate: 9,
       recentLanguages: ["ja", "nope", 3],
     });
     expect(result).toEqual({
       ...DEFAULT_SETTINGS,
       sourceLanguage: "pt",
-      saveHistory: false,
       recentLanguages: ["ja"],
     });
+    expect(result).not.toHaveProperty("saveHistory");
     expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
   });
 

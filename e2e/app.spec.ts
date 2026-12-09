@@ -1,33 +1,36 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { horizontalOverflow, pickTarget, seriousViolations, startSignedIn, storedText } from "./helpers";
 
-const PAGES = ["/", "/conversation", "/voice", "/history", "/saved", "/settings"];
+const PAGES = ["/", "/conversation", "/voice", "/settings"];
+
+test.beforeEach(async ({ page }) => startSignedIn(page));
 
 async function setTheme(page: Page, theme: "light" | "dark") {
   await page.goto("/");
   await page.evaluate((t) => localStorage.setItem("verba.settings", JSON.stringify({ state: { theme: t }, version: 1 })), theme);
 }
 
-test("translates a phrase end to end and keeps it in history after a reload", async ({ page }) => {
+test("translates a phrase end to end and keeps nothing of it on the device", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Translate into/ }).click();
-  await page.getByRole("searchbox", { name: "Search languages" }).fill("portuguese");
-  await page.getByRole("option", { name: /Portuguese/ }).click();
+  await pickTarget(page, "portuguese", /Portuguese/);
   await page.getByLabel("Text to translate").fill("Where is the nearest pharmacy?");
   await expect(page.getByText("Onde fica a farmácia mais próxima?")).toBeVisible();
+  await page.waitForTimeout(1700); // past the settle time the removed history used to wait for
+  const stored = await storedText(page);
+  expect(stored).not.toContain("pharmacy");
+  expect(stored).not.toContain("farmácia");
 
-  await expect(async () => {
-    await page.getByRole("link", { name: "History" }).first().click();
-    await expect(page.getByText("Where is the nearest pharmacy?")).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 6000 });
   await page.reload();
-  await expect(page.getByText("Where is the nearest pharmacy?")).toBeVisible();
+  await expect(page.getByLabel("Text to translate")).toHaveValue("");
+  await expect(page.getByText("Onde fica a farmácia mais próxima?")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "History" })).toHaveCount(0);
 });
 
 test("works with the keyboard alone", async ({ page, browserName }) => {
   // WebKit only tabs to links with a system setting ("Press Tab to highlight each item"); covered in Chromium and Firefox.
   test.skip(browserName === "webkit", "WebKit does not move keyboard focus to links in this environment");
   await page.goto("/");
+  await expect(page.getByLabel("Text to translate")).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   await page.keyboard.press("Alt+KeyL");
@@ -35,37 +38,34 @@ test("works with the keyboard alone", async ({ page, browserName }) => {
   await page.keyboard.type("Hello");
   await page.keyboard.press("Control+Enter");
   await expect(page.getByText("Hola")).toBeVisible();
-  await page.keyboard.press("Alt+Digit4");
-  await expect(page).toHaveURL(/\/history$/);
+  await page.keyboard.press("Alt+Digit3");
+  await expect(page).toHaveURL(/\/voice$/);
   await page.keyboard.press("Control+Comma");
   await expect(page).toHaveURL(/\/settings$/);
 });
 
 for (const width of [320, 390, 768, 1024, 1440]) {
   test(`has no horizontal overflow at ${width}px`, async ({ page }) => {
-    test.setTimeout(60_000); // six screens per width: slower engines need more than the default
+    test.setTimeout(60_000);
     await page.setViewportSize({ width, height: 900 });
     for (const path of PAGES) {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(0);
+      await expect(page.locator("main")).toBeVisible();
+      expect(await horizontalOverflow(page), `${path} at ${width}px`).toBeLessThanOrEqual(0);
     }
   });
 }
 
 for (const theme of ["light", "dark"] as const) {
   test(`has no serious accessibility violations (${theme})`, async ({ page }) => {
-    test.setTimeout(90_000); // six screens with a full axe scan each: slower engines need more than the default
+    test.setTimeout(90_000); // a full axe scan per screen: slower engines need more than the default
     await setTheme(page, theme);
     for (const path of PAGES) {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
-      const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
-      const serious = results.violations
-        .filter((v) => v.impact === "serious" || v.impact === "critical")
-        .map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target.join(" ")}`);
-      expect(serious, `${theme} ${path}`).toEqual([]);
+      await expect(page.locator("main h1")).toBeAttached();
+      expect(await seriousViolations(page), `${theme} ${path}`).toEqual([]);
     }
   });
 }
@@ -74,8 +74,7 @@ test("the language picker passes accessibility checks when open", async ({ page 
   await page.goto("/");
   await page.getByRole("button", { name: /Translate into/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  const results = await new AxeBuilder({ page }).include("[role=dialog]").withTags(["wcag2a", "wcag2aa"]).analyze();
-  expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+  expect(await seriousViolations(page, "[role=dialog]")).toEqual([]);
 });
 
 test("starts quickly and responds without lag", async ({ page }, testInfo) => {
@@ -86,6 +85,7 @@ test("starts quickly and responds without lag", async ({ page }, testInfo) => {
     return { domContentLoaded: Math.round(nav.domContentLoadedEventEnd), firstContentfulPaint: Math.round(fcp?.startTime ?? -1) };
   });
   const input = page.getByLabel("Text to translate");
+  await expect(input).toBeVisible();
   const started = Date.now();
   await input.pressSequentially("Thank you", { delay: 0 });
   await expect(input).toHaveValue("Thank you");
