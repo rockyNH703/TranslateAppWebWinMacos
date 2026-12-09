@@ -38,6 +38,8 @@ export default defineConfig({
     // --bypass-lock: Vite refuses a second preview of this project while another one runs on 4173.
     command: `npm run build && npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort${PORT === 4173 ? "" : " --bypass-lock"}`,
     url: ORIGIN,
+    // The e2e build is the demo build on purpose; release builds are live unless told otherwise (src/config/env.ts).
+    env: { VITE_API_MODE: "mock" },
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,
   },

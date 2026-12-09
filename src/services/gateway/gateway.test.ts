@@ -139,6 +139,23 @@ describe("gateway client", () => {
     expect(await (await gateway.fetch("/b")).json()).toEqual({ ok: "Bearer tok2" });
   });
 
+  it("never caches a token whose request was in flight when the user signed out (no token for the next user)", async () => {
+    let release: (value: Response) => void = () => {};
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (isTokenCall(url)) {
+        if (vi.mocked(fetchImpl).mock.calls.filter(([u]) => isTokenCall(String(u))).length === 1) return new Promise<Response>((r) => (release = r));
+        return json({ token: jwt("user-b", 4_000_000_000) });
+      }
+      return json({});
+    }) as unknown as typeof fetch;
+    const gateway = createGateway("http://gw.test", { fetchImpl });
+    const pending = gateway.token(); // user A's token request is in flight
+    gateway.invalidate(); // A signs out
+    release(json({ token: jwt("user-a", 4_000_000_000) }));
+    await expect(pending).rejects.toMatchObject({ kind: "signed-out" });
+    expect(await gateway.token()).toBe(jwt("user-b", 4_000_000_000)); // B gets a fresh token, never A's
+  });
+
   it("turns gateway errors into app errors", async () => {
     expect(await gatewayError(json({ error: { code: "busy", message: "full" } }, 503))).toMatchObject({ kind: "rate-limited", message: "full" });
     expect(await gatewayError(new Response("oops", { status: 502 }))).toMatchObject({ kind: "server" });

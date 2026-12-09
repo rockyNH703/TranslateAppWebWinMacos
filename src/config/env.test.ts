@@ -31,6 +31,15 @@ describe("parseBaseUrl same-origin", () => {
   });
 });
 
+describe("parseApiMode in a release build", () => {
+  it("is live unless mock is asked for explicitly, so a build without the setting never ships demo accounts", () => {
+    expect(parseApiMode(undefined, true)).toBe("live");
+    expect(parseApiMode("staging", true)).toBe("live");
+    expect(parseApiMode("mock", true)).toBe("mock");
+    expect(parseApiMode(undefined, false)).toBe("mock");
+  });
+});
+
 describe("parseApiMode", () => {
   it("is mock unless live is asked for", () => {
     expect(parseApiMode(" LIVE ")).toBe("live");

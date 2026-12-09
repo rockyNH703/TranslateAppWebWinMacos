@@ -51,9 +51,15 @@ export function useSessionLifecycle(): void {
       if (state.notice !== "other-tab") channel?.postMessage(SIGNED_OUT);
       navigate(SIGN_IN_PATH, { replace: true });
     });
+    // A page restored from the back-forward cache missed any sign-out broadcast while frozen: ask the server again.
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) useSessionStore.getState().checking();
+    };
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       unsubscribe();
       channel?.close();
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, [gateway, navigate, queryClient]);
 }

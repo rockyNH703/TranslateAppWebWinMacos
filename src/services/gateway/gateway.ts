@@ -94,8 +94,12 @@ export function createGateway(baseUrl: string, options: GatewayOptions = {}): Ga
   // Memory only: never localStorage or sessionStorage. A page load costs one token request (the cookie stays HttpOnly).
   let cached: CachedToken | null = null;
   let inflight: Promise<string> | null = null;
+  // Bumped on sign-out: a token request that started before it can never be cached or handed to the next user.
+  let generation = 0;
 
   async function issue(): Promise<string> {
+    const started = generation;
+    const signedOut = () => new AppError("signed-out", "The session has ended.", { status: 401 });
     let response: Response;
     try {
       response = await fetchImpl(`${base}${TOKEN_PATH}`, {
@@ -125,6 +129,7 @@ export function createGateway(baseUrl: string, options: GatewayOptions = {}): Ga
     if (typeof body.token !== "string" || body.token.length === 0) {
       throw new AppError("invalid-response", "The auth service sent an unexpected token.");
     }
+    if (started !== generation) throw signedOut();
     cached = { token: body.token, expiresAt: tokenExpiry(body.token) ?? now() + DEFAULT_TOKEN_TTL_MS };
     return body.token;
   }
@@ -141,7 +146,9 @@ export function createGateway(baseUrl: string, options: GatewayOptions = {}): Ga
     baseUrl: base,
     token,
     invalidate() {
+      generation += 1;
       cached = null;
+      inflight = null;
     },
     wsUrl: (path) => `${base.replace(/^http/, "ws")}${path}`,
     async fetch(path, init = {}, timeoutMs = REQUEST_TIMEOUT_MS) {

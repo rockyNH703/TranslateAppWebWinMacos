@@ -29,7 +29,8 @@ export function safeNext(search: string): string {
   if (!next?.startsWith("/") || next.startsWith("//") || next.includes("\\")) return "/";
   try {
     const url = new URL(next, PLACEHOLDER_ORIGIN);
-    if (url.origin !== PLACEHOLDER_ORIGIN || isAuthPath(url.pathname)) return "/";
+    // "/.//x" normalises to the path "//x", which the router would treat as another site.
+    if (url.origin !== PLACEHOLDER_ORIGIN || url.pathname.startsWith("//") || isAuthPath(url.pathname)) return "/";
     return url.pathname;
   } catch {
     return "/";

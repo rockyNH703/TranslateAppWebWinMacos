@@ -9,8 +9,14 @@ export interface AppEnv {
 export const APP_NAME = "Verba";
 export const APP_VERSION: string = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0";
 
-export function parseApiMode(value: string | undefined): ApiMode {
-  return value?.trim().toLowerCase() === "live" ? "live" : "mock";
+/**
+ * Mock (demo accounts and translations) only when asked for, or in a dev server. A release build without the setting is
+ * live: it then fails closed (no gateway URL means "unavailable") instead of shipping the demo sign-in.
+ */
+export function parseApiMode(value: string | undefined, releaseBuild = false): ApiMode {
+  const mode = value?.trim().toLowerCase();
+  if (mode === "live" || mode === "mock") return mode;
+  return releaseBuild ? "live" : "mock";
 }
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -39,6 +45,6 @@ export function parseBaseUrl(
 }
 
 export const env: AppEnv = {
-  apiMode: parseApiMode(import.meta.env.VITE_API_MODE),
+  apiMode: parseApiMode(import.meta.env.VITE_API_MODE, import.meta.env.PROD),
   apiBaseUrl: parseBaseUrl(import.meta.env.VITE_API_BASE_URL),
 };

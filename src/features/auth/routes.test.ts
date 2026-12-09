@@ -12,7 +12,7 @@ describe("auth routes", () => {
   it("returns only to screens of this app after sign-in", () => {
     expect(safeNext("?next=%2Fconversation")).toBe("/conversation");
     expect(safeNext("")).toBe("/");
-    for (const hostile of ["//evil.example", "/\\evil.example", "https://evil.example/", "javascript:alert(1)", "/sign-in", "/reset-password"]) {
+    for (const hostile of ["//evil.example", "/\\evil.example", "https://evil.example/", "javascript:alert(1)", "/sign-in", "/reset-password", "/.//evil.example", "/a/..//evil.example"]) {
       expect(safeNext(`?next=${encodeURIComponent(hostile)}`), hostile).toBe("/");
     }
   });
