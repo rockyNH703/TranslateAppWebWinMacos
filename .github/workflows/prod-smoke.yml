@@ -1,7 +1,7 @@
 # Production smoke check of the live web app, every 15 minutes and on demand. A failed scheduled run makes GitHub
-# email the repository owner: that is the alert. Read-only HTTP checks plus one translation of a fixed phrase from a
-# fixed client id (answered from the gateway's per-client cache after the first run, so it costs ~1 provider call per
-# gateway restart). The URL comes from the repository variable VERBA_URL (the quick-tunnel address until a stable
+# email the repository owner: that is the alert. Read-only HTTP checks only: since accounts are mandatory (P2) a
+# translation needs a verified account's session, which an unattended check must not hold.
+# The URL comes from the repository variable VERBA_URL (the quick-tunnel address until a stable
 # hostname exists); no secrets are used.
 name: prod-smoke
 
@@ -48,12 +48,12 @@ jobs:
           read -r code _ <<<"$(t "$URL/readyz")"; [ "$code" = 404 ] && check ok "readyz not public" || check bad "readyz exposed ($code)"
           read -r code _ <<<"$(t -X POST -H 'Content-Type: application/json' -d '{"text":"hi","target":"es"}' "$URL/v1/translate")"
           [ "$code" = 401 ] && check ok "translate needs a session" || check bad "translate without a session ($code)"
-          # 4. Session, languages and one real translation end to end
-          token=$(curl -s -m 20 -H 'Content-Type: application/json' -d '{"client_id":"00000000-0000-4000-8000-00000000c1c1","platform":"web"}' "$URL/v1/session" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
-          [ -n "$token" ] && check ok "session" || check bad "session"
-          langs=$(curl -s -m 20 -H "Authorization: Bearer $token" "$URL/v1/languages" | grep -o '"translate":true' | wc -l)
-          [ "$langs" -ge 10 ] && check ok "languages ($langs translatable)" || check bad "languages ($langs translatable)"
-          out=$(curl -s -m 30 -w '\n%{http_code} %{time_total}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"text":"Good morning","target":"es"}' "$URL/v1/translate")
-          read -r code secs <<<"$(echo "$out" | tail -1)"
-          echo "$out" | head -1 | grep -q '"translation":"[^"]' && [ "$code" = 200 ] && check ok "translate ${secs}s" || check bad "translate ($code)"
+          # 4. Accounts (P2): anonymous access is off and the account service answers
+          read -r code _ <<<"$(t -X POST -H 'Content-Type: application/json' -d '{"client_id":"00000000-0000-4000-8000-00000000c1c1","platform":"web"}' "$URL/v1/session")"
+          [ "$code" = 410 ] && check ok "anonymous sessions off (410)" || check bad "anonymous session endpoint answered $code"
+          read -r code _ <<<"$(t "$URL/v1/languages")"
+          [ "$code" = 401 ] && check ok "languages need an account" || check bad "languages without an account ($code)"
+          [ "$(curl -s -m 20 "$URL/v1/auth/get-session")" = null ] && check ok "account service up (no session without a cookie)" || check bad "account service get-session"
+          read -r code _ <<<"$(t "$URL/v1/auth/token")"
+          [ "$code" = 401 ] && check ok "no gateway token without a session" || check bad "token without a session ($code)"
           exit $fail
