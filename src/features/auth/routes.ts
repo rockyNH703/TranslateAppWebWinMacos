@@ -1,7 +1,7 @@
 export const SIGN_IN_PATH = "/sign-in";
 
 /** Screens for signed-out visitors; every other screen needs a session. */
-export const AUTH_PATHS: readonly string[] = [SIGN_IN_PATH, "/sign-up", "/check-email", "/forgot-password", "/reset-password"];
+export const AUTH_PATHS: readonly string[] = [SIGN_IN_PATH, "/sign-up", "/check-email", "/forgot-password", "/reset-password", "/two-factor"];
 
 export function isAuthPath(path: string): boolean {
   return AUTH_PATHS.includes(path);
@@ -35,6 +35,17 @@ export function safeNext(search: string): string {
   } catch {
     return "/";
   }
+}
+
+/** True when a Google / Apple sign-in came back to /sign-in?error=oauth (the provider's own error text is never shown). */
+export function socialErrorFrom(search: string): boolean {
+  return new URLSearchParams(search).getAll("error").includes("oauth");
+}
+
+/** "?next=/settings" for the screen after sign-in, or "" for the home screen. */
+export function nextQuery(search: string): string {
+  const next = safeNext(search);
+  return next === "/" ? "" : `?${new URLSearchParams({ next })}`;
 }
 
 /** The error a confirmation or reset link came back with, if it looks like one. */

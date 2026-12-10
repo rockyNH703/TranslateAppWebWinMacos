@@ -77,7 +77,7 @@ describe("route guard", () => {
     expect(screen.getByLabelText("Loading Verba")).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByRole("heading", { name: "Sign in" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Text to translate")).not.toBeInTheDocument();
-    await act(async () => finish({ id: "u1", name: "Ada", email: "ada@example.com", emailVerified: true }));
+    await act(async () => finish({ id: "u1", name: "Ada", email: "ada@example.com", emailVerified: true, twoFactorEnabled: false }));
     expect(await screen.findByLabelText("Text to translate")).toBeInTheDocument();
   });
 
@@ -216,7 +216,7 @@ describe("signing out", () => {
   });
 
   it("keeps the first reason when a late expiry follows a sign-out", () => {
-    useSessionStore.getState().signedIn({ id: "u1", name: "Ada", email: "ada@example.com", emailVerified: true });
+    useSessionStore.getState().signedIn({ id: "u1", name: "Ada", email: "ada@example.com", emailVerified: true, twoFactorEnabled: false });
     useSessionStore.getState().signedOut("signed-out");
     useSessionStore.getState().signedOut("expired"); // an in-flight gateway call found the session gone
     expect(useSessionStore.getState().notice).toBe("signed-out");
@@ -241,7 +241,7 @@ describe("live wiring", () => {
       vi.fn(async () => new Response(null, { status: 401 })),
     );
     const services = createDefaultServices({ apiMode: "live", apiBaseUrl: "http://gw.test" });
-    useSessionStore.getState().signedIn({ id: "u1", name: "Ada", email: "ada@example.com", emailVerified: true });
+    useSessionStore.getState().signedIn({ id: "u1", name: "Ada", email: "ada@example.com", emailVerified: true, twoFactorEnabled: false });
     await expect(services.gateway?.token()).rejects.toMatchObject({ kind: "signed-out" });
     await waitFor(() => expect(useSessionStore.getState()).toMatchObject({ status: "signed-out", notice: "expired" }));
   });

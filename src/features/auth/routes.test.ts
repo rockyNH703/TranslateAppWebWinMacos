@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAuthPath, linkErrorFrom, safeNext, signInPathFor } from "@/features/auth/routes";
+import { isAuthPath, linkErrorFrom, nextQuery, safeNext, signInPathFor, socialErrorFrom } from "@/features/auth/routes";
 
 describe("auth routes", () => {
   it("remembers the asked-for screen and a link's error on the way to Sign in", () => {
@@ -22,5 +22,14 @@ describe("auth routes", () => {
     expect(isAuthPath("/settings")).toBe(false);
     expect(linkErrorFrom("?error=INVALID_TOKEN")).toBe("INVALID_TOKEN");
     expect(linkErrorFrom("?error=nope nope")).toBeNull();
+  });
+
+  it("knows the two-step screen, a failed Google / Apple return and the next query", () => {
+    expect(isAuthPath("/two-factor")).toBe(true);
+    expect(socialErrorFrom("?error=oauth")).toBe(true);
+    expect(socialErrorFrom("?error=oauth&error=access_denied")).toBe(true);
+    expect(socialErrorFrom("?error=INVALID_TOKEN")).toBe(false);
+    expect(nextQuery("?next=%2Fvoice&error=x")).toBe("?next=%2Fvoice");
+    expect(nextQuery("?next=%2F%2Fevil.example")).toBe("");
   });
 });

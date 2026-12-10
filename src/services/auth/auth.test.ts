@@ -56,7 +56,7 @@ describe("live auth service", () => {
     const auth = createLiveAuthService("https://app.test", fetchImpl);
     expect(await auth.getSession()).toBeNull();
     body = { session: { id: "s1", expiresAt: "2027-01-01" }, user };
-    expect(await auth.getSession()).toEqual({ id: "u1", name: "Ada", email: "ada@example.com", emailVerified: true });
+    expect(await auth.getSession()).toEqual({ id: "u1", name: "Ada", email: "ada@example.com", emailVerified: true, twoFactorEnabled: false });
     expect(calls[0].url).toBe("https://app.test/v1/auth/get-session");
     expect(calls[0].init.credentials).toBe("include");
   });

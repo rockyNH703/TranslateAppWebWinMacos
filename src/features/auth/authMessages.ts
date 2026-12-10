@@ -18,7 +18,12 @@ const BY_CODE: Record<string, string> = {
   INVALID_PASSWORD: "That password isn't right.",
   INVALID_TOKEN: "This reset link has expired or was already used. Request a new one.",
   EMAIL_NOT_VERIFIED: "Confirm your email first: open the link we sent you.",
-  SESSION_EXPIRED: "For your security, sign out and sign in again, then delete the account.",
+  SESSION_EXPIRED: "For your security, sign in again, then delete your account.",
+  INVALID_CODE: "That code isn't right. Enter the current 6-digit code from your authenticator app.",
+  INVALID_BACKUP_CODE: "That backup code isn't right, or it was already used.",
+  INVALID_TWO_FACTOR_COOKIE: "Sign-in timed out. Enter your email and password again.",
+  TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: "Too many wrong codes. Go back to Sign in and start again.",
+  PROVIDER_NOT_FOUND: "That sign-in option isn't available right now. Use your email and password.",
   SESSION_NOT_STORED: "This browser blocked the sign-in cookie. Allow cookies for this site and try again.",
 };
 
@@ -35,6 +40,10 @@ export function authErrorMessage(error: unknown): string {
     return appError.retryAfterSeconds
       ? `Too many sign-in attempts for this email. Try again in ${waitText(appError.retryAfterSeconds)}.`
       : "Too many sign-in attempts for this email. Wait a few minutes, then try again.";
+  }
+  if (appError.code === "ACCOUNT_TEMPORARILY_LOCKED") {
+    const wait = appError.retryAfterSeconds ? `in ${waitText(appError.retryAfterSeconds)}` : "later";
+    return `Too many wrong codes. Sign-in to this account is paused. Try again ${wait}.`;
   }
   if (appError.code && Object.hasOwn(BY_CODE, appError.code)) return BY_CODE[appError.code];
   switch (appError.kind) {

@@ -73,3 +73,19 @@ export function PasswordField(props: Omit<FieldProps, "type" | "trailing">) {
     />
   );
 }
+
+/** The 6-digit field of an authenticator app (one-time-code lets phones offer the code). */
+export function TotpField({ error, label = "6-digit code" }: { error?: string | null; label?: string }) {
+  return (
+    <Field
+      label={label}
+      name="code"
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      // Room for "123 456" as some apps show it; the digits are checked on submit.
+      maxLength={7}
+      spellCheck={false}
+      error={error}
+    />
+  );
+}

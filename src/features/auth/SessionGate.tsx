@@ -11,6 +11,7 @@ import { isAuthPath, safeNext, signInPathFor } from "@/features/auth/routes";
 import { useSessionStore } from "@/features/auth/sessionStore";
 import SignInPage from "@/features/auth/SignInPage";
 import SignUpPage from "@/features/auth/SignUpPage";
+import TwoFactorPage from "@/features/auth/TwoFactorPage";
 import { useSessionLifecycle } from "@/features/auth/useSessionLifecycle";
 
 /** While the session is restored: the brand and a card-shaped placeholder, never a flash of the sign-in screen. */
@@ -43,6 +44,7 @@ function AuthRoutes() {
       <Route path="/check-email" component={CheckEmailPage} />
       <Route path="/forgot-password" component={ForgotPasswordPage} />
       <Route path="/reset-password" component={ResetPasswordPage} />
+      <Route path="/two-factor" component={TwoFactorPage} />
     </Switch>
   );
 }

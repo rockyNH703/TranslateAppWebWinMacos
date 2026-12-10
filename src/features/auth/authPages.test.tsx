@@ -184,7 +184,12 @@ describe("No captcha (owner decision 2026-12-10)", () => {
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(await screen.findByRole("heading", { name: "Check your email", level: 1 })).toBeInTheDocument();
-    expect(calls.map((c) => c.url)).toEqual(["https://app.test/v1/auth/get-session", "https://app.test/v1/auth/sign-up/email"]);
+    // get-session, then the screen asks which Google / Apple buttons to show, then the sign-up itself.
+    expect(calls.map((c) => c.url)).toEqual([
+      "https://app.test/v1/auth/get-session",
+      "https://app.test/v1/auth/providers",
+      "https://app.test/v1/auth/sign-up/email",
+    ]);
     expect(calls.flatMap((c) => Object.keys(c.headers)).filter((name) => /captcha/i.test(name))).toEqual([]);
     expect(document.querySelector("script[src*='challenges.cloudflare.com'], iframe")).toBeNull();
   });

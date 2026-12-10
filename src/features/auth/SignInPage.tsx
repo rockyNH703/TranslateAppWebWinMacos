@@ -6,7 +6,9 @@ import { AUTH_LINK, AuthLayout, FormAlert, StatusNote } from "@/features/auth/Au
 import { authErrorMessage, validateEmail, validatePassword } from "@/features/auth/authMessages";
 import { Field, PasswordField } from "@/features/auth/fields";
 import { useAuthForm } from "@/features/auth/useAuthForm";
-import { linkErrorFrom } from "@/features/auth/routes";
+import { linkErrorFrom, nextQuery, socialErrorFrom } from "@/features/auth/routes";
+import { SocialSignIn } from "@/features/auth/SocialSignIn";
+import { rememberedProviderName } from "@/features/auth/socialRedirect";
 import { type SessionNotice, useSessionStore } from "@/features/auth/sessionStore";
 import { AppError, toAppError } from "@/services/errors";
 
@@ -17,6 +19,7 @@ const NOTICES: Record<SessionNotice, string> = {
   "other-tab": "You signed out in another tab.",
   "password-reset": "Your password was changed. Sign in with the new one.",
   everywhere: "You were signed out on all devices.",
+  "two-factor-expired": "Sign-in timed out. Enter your email and password again.",
 };
 
 const LINK_EXPIRED = "That link has expired or was already used. Sign in, and if your email isn't confirmed yet we'll send a new link.";
@@ -24,7 +27,8 @@ const LINK_EXPIRED = "That link has expired or was already used. Sign in, and if
 export default function SignInPage() {
   const { auth } = useServices();
   const notice = useSessionStore((s) => s.notice);
-  const linkError = linkErrorFrom(useSearch());
+  const search = useSearch();
+  const linkError = linkErrorFrom(search);
   const [, navigate] = useLocation();
   const [password, setPassword] = useState("");
   const { formRef, errors, formError, pending, submit } = useAuthForm<"email" | "password">();
@@ -34,7 +38,11 @@ export default function SignInPage() {
     void submit(event, {
       errors: { email: validateEmail(email), password: validatePassword(password) },
       send: async () => {
-        await auth.signIn({ email, password });
+        const result = await auth.signIn({ email, password });
+        if (result.twoFactorRedirect) {
+          navigate(`/two-factor${nextQuery(search)}`);
+          return;
+        }
         const user = await auth.getSession();
         if (!user) throw new AppError("permission-denied", "No session after sign-in.", { code: "SESSION_NOT_STORED" });
         useSessionStore.getState().signedIn(user); // the guard then opens the screen the user asked for
@@ -51,7 +59,13 @@ export default function SignInPage() {
     });
   };
 
-  const message = linkError ? LINK_EXPIRED : notice ? NOTICES[notice] : null;
+  const message = socialErrorFrom(search)
+    ? `Sign-in with ${rememberedProviderName()} didn't finish. Try again.`
+    : linkError
+      ? LINK_EXPIRED
+      : notice
+        ? NOTICES[notice]
+        : null;
   return (
     <AuthLayout
       title="Sign in"
@@ -65,8 +79,9 @@ export default function SignInPage() {
         </p>
       }
     >
+      {message && <StatusNote className="mb-5">{message}</StatusNote>}
+      <SocialSignIn />
       <form ref={formRef} noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
-        {message && <StatusNote>{message}</StatusNote>}
         <Field label="Email" name="email" type="email" autoComplete="email" inputMode="email" spellCheck={false} error={errors.email} />
         <PasswordField
           label="Password"

@@ -3,6 +3,8 @@ export interface AuthUser {
   name: string;
   email: string;
   emailVerified: boolean;
+  /** Two-step verification (authenticator app + backup codes) is on. */
+  twoFactorEnabled: boolean;
 }
 
 export interface SignUpInput {
@@ -27,6 +29,25 @@ export interface AuthDevice {
   userAgent: string | null;
 }
 
+/** POST /sign-in/email either signs in, or (two-step verification on) opens a 10-minute second step and no session. */
+export type SignInResult = { twoFactorRedirect: false } | { twoFactorRedirect: true; methods: string[] };
+
+/** POST /two-factor/enable: the authenticator secret as an otpauth:// address, and 10 single-use backup codes. */
+export interface TwoFactorSetup {
+  totpURI: string;
+  backupCodes: string[];
+}
+
+export type SocialProvider = "google" | "apple";
+
+/** Which social providers the auth service has credentials for (GET /providers). */
+export type AuthProviders = Record<SocialProvider, boolean>;
+
+/** One way to sign in to the account (GET /list-accounts): "credential" is the password, else "google" / "apple". */
+export interface LinkedAccount {
+  providerId: string;
+}
+
 /** Password rules of the auth service (Better Auth: minPasswordLength 10, maxPasswordLength 128). */
 export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 128;
@@ -42,13 +63,14 @@ export interface AuthService {
   getSession(): Promise<AuthUser | null>;
   /** Creates the account; no session until the email is confirmed (a confirmation email is sent). */
   signUp(input: SignUpInput): Promise<void>;
-  signIn(input: SignInInput): Promise<void>;
+  signIn(input: SignInInput): Promise<SignInResult>;
   sendVerificationEmail(email: string): Promise<void>;
   /** Always succeeds for a well-formed request, so it never reveals whether an account exists. */
   requestPasswordReset(email: string): Promise<void>;
   resetPassword(newPassword: string, token: string): Promise<void>;
   signOut(): Promise<void>;
-  deleteUser(password: string): Promise<void>;
+  /** Without a password (social-only accounts) the server allows it only within 24 h of signing in (403 SESSION_EXPIRED). */
+  deleteUser(password?: string): Promise<void>;
   /** The server always signs out every other device and emails a "password changed" notice; this one stays signed in. */
   changePassword(currentPassword: string, newPassword: string): Promise<void>;
   listDevices(): Promise<AuthDevice[]>;
@@ -58,6 +80,22 @@ export interface AuthService {
   revokeOtherSessions(): Promise<void>;
   /** Signs out every device, this one included. */
   revokeSessions(): Promise<void>;
+  /**
+   * Answers the sign-in second step (`trustDevice` given) and signs in, or, signed in without it, confirms the setup and
+   * turns two-step verification on.
+   */
+  verifyTotp(code: string, trustDevice?: boolean): Promise<void>;
+  /** Answers the sign-in second step with a single-use backup code and signs in. */
+  verifyBackupCode(code: string, trustDevice: boolean): Promise<void>;
+  /** Starts the setup (not on until `verifyTotp` confirms a code). The password is required when the account has one. */
+  enableTwoFactor(password?: string): Promise<TwoFactorSetup>;
+  /** Replaces every backup code; the old ones stop working. */
+  generateBackupCodes(password?: string): Promise<string[]>;
+  disableTwoFactor(password?: string): Promise<void>;
+  getProviders(): Promise<AuthProviders>;
+  /** Starts a Google / Apple sign-in that returns to `next` (an app path); resolves with the address to open. */
+  signInSocial(provider: SocialProvider, next: string): Promise<string>;
+  listAccounts(): Promise<LinkedAccount[]>;
   /** Demo mode only: stands in for the link in the confirmation email (confirms the address and signs in). */
   demoVerifyEmail?(email: string): Promise<void>;
 }

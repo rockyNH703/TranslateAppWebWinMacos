@@ -9,22 +9,15 @@ import { FormAlert, StatusNote } from "@/features/auth/AuthLayout";
 import { authErrorMessage, validateNewPassword, validatePassword } from "@/features/auth/authMessages";
 import { describeDevice, lastActiveText } from "@/features/auth/deviceLabel";
 import { PasswordField } from "@/features/auth/fields";
-import { useSessionStore } from "@/features/auth/sessionStore";
+import { endIfSignedOut, useSessionStore } from "@/features/auth/sessionStore";
 import { useAuthForm } from "@/features/auth/useAuthForm";
 import { type AuthDevice, PASSWORD_MIN } from "@/services/auth/types";
-import { toAppError } from "@/services/errors";
 
 const DEVICES_KEY = ["auth", "devices"] as const;
 /** Buttons in this area reach 44px on touch screens. */
 const TOUCH = "pointer-coarse:h-11";
 const SUBHEADING = "font-bold outline-none";
 
-/** A 401 means this browser's session has already ended (e.g. signed out from another device): sign this tab out. */
-function endIfSignedOut(error: unknown): boolean {
-  if (toAppError(error).status !== 401) return false;
-  useSessionStore.getState().signedOut("expired");
-  return true;
-}
 
 /** Current and new password; on success the server signs every other device out, so the device list is refreshed. */
 export function ChangePasswordForm() {

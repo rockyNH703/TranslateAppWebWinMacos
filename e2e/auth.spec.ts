@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { horizontalOverflow, pickTarget, seriousViolations, startSignedIn, storedText } from "./helpers";
 
 const ACCOUNT = { name: "Grace Hopper", email: "grace@example.com", password: "cobol-forever-1959" };
-const AUTH_PAGES = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password?token=e2e", "/reset-password?error=INVALID_TOKEN", "/check-email"];
+const AUTH_PAGES = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password?token=e2e", "/reset-password?error=INVALID_TOKEN", "/check-email", "/two-factor"];
 
 async function signIn(page: Page, password = ACCOUNT.password) {
   await page.getByLabel("Email").fill(ACCOUNT.email);

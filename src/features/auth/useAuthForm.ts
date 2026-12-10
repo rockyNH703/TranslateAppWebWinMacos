@@ -39,3 +39,11 @@ export function useAuthForm<F extends string>() {
 
   return { formRef, errors, formError, pending, submit };
 }
+
+/** Empties one field of a failed form and puts the cursor in it, ready for the next try. */
+export function clearField(form: HTMLFormElement, name: string): void {
+  const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+  if (!input) return;
+  input.value = "";
+  input.focus();
+}

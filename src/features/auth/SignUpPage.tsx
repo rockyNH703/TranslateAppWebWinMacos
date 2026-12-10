@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { AUTH_LINK, AuthLayout, FormAlert } from "@/features/auth/AuthLayout";
 import { authErrorMessage, validateEmail, validateName, validateNewPassword } from "@/features/auth/authMessages";
 import { Field, PasswordField } from "@/features/auth/fields";
+import { SocialSignIn } from "@/features/auth/SocialSignIn";
 import { useAuthForm } from "@/features/auth/useAuthForm";
 import { useSessionStore } from "@/features/auth/sessionStore";
 import { PASSWORD_MIN } from "@/services/auth/types";
@@ -42,6 +43,7 @@ export default function SignUpPage() {
         </p>
       }
     >
+      <SocialSignIn />
       <form ref={formRef} noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
         <Field label="Name" name="name" autoComplete="name" maxLength={200} error={errors.name} />
         <Field label="Email" name="email" type="email" autoComplete="email" inputMode="email" spellCheck={false} error={errors.email} />

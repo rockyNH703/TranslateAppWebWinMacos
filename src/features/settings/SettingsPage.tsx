@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { APP_NAME, APP_VERSION, env } from "@/config/env";
 import { ChangePasswordForm, DevicesSection } from "@/features/auth/AccountSecurity";
 import { DeleteAccountButton } from "@/features/auth/DeleteAccountButton";
+import { SignInMethods, TwoFactorSection } from "@/features/auth/TwoFactorSettings";
+import { useSignInMethods } from "@/features/auth/useSignInMethods";
 import { useSessionStore } from "@/features/auth/sessionStore";
 import { LanguagePicker, type PickerSide } from "@/features/languages/LanguagePicker";
 import { languageName } from "@/features/languages/languages";
@@ -65,6 +67,7 @@ function platformName(): string {
 function AccountGroup() {
   const { auth } = useServices();
   const user = useSessionStore((s) => s.user);
+  const { hasPassword } = useSignInMethods();
   const [signingOut, setSigningOut] = useState(false);
 
   const signOut = async () => {
@@ -91,7 +94,24 @@ function AccountGroup() {
           </Button>
         }
       />
-      <Row label="Delete account" description="Removes your account for good. Asks for your password first." control={<DeleteAccountButton />} />
+      <Row
+        label="Delete account"
+        description={hasPassword === false ? "Removes your account for good." : "Removes your account for good. Asks for your password first."}
+        control={<DeleteAccountButton hasPassword={hasPassword !== false} />}
+      />
+    </Group>
+  );
+}
+
+/** Sign-in methods, change password (accounts with one), two-step verification, devices. */
+function AccountSecurityGroup() {
+  const { hasPassword } = useSignInMethods();
+  return (
+    <Group title="Account security">
+      <SignInMethods />
+      {hasPassword !== false && <ChangePasswordForm />}
+      <TwoFactorSection />
+      <DevicesSection />
     </Group>
   );
 }
@@ -118,10 +138,7 @@ export default function SettingsPage() {
       <div className="flex max-w-3xl flex-col gap-7">
         <AccountGroup />
 
-        <Group title="Account security">
-          <ChangePasswordForm />
-          <DevicesSection />
-        </Group>
+        <AccountSecurityGroup />
 
         <Group title="Appearance">
           <Row

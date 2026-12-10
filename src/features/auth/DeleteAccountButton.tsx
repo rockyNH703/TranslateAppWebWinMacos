@@ -1,92 +1,46 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useServices } from "@/app/services";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { authErrorMessage, validatePassword } from "@/features/auth/authMessages";
-import { PasswordField } from "@/features/auth/fields";
+import { PasswordConfirmDialog } from "@/features/auth/PasswordConfirmDialog";
 import { useSessionStore } from "@/features/auth/sessionStore";
+import { toAppError } from "@/services/errors";
 
-/** Deletes the account after the user confirms with their password; the session then ends everywhere. */
-export function DeleteAccountButton() {
+/**
+ * Deletes the account after the user confirms (with their password when the account has one); the session then ends
+ * everywhere. Without a password the server only allows it within 24 h of signing in: then the user signs in again.
+ */
+export function DeleteAccountButton({ hasPassword = true }: { hasPassword?: boolean }) {
   const { auth } = useServices();
-  const [open, setOpen] = useState(false);
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [signingOut, setSigningOut] = useState(false);
 
-  const onOpenChange = (next: boolean) => {
-    if (pending) return; // the deletion is under way: keep the dialog until it answers
-    setOpen(next);
-    setPassword("");
-    setError(null);
-  };
-
-  const onSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const problem = validatePassword(password);
-    if (problem) {
-      setError(problem);
-      inputRef.current?.focus();
-      return;
-    }
-    setPending(true);
-    setError(null);
+  const signInAgain = async () => {
+    setSigningOut(true);
     try {
-      await auth.deleteUser(password);
-      useSessionStore.getState().signedOut("deleted");
-    } catch (failure) {
-      setError(authErrorMessage(failure));
-      setPassword("");
-      setPending(false);
-      inputRef.current?.focus();
+      await auth.signOut();
+    } finally {
+      // Signed out on the server or not, this tab goes to Sign in (a stale cookie is replaced by the next sign-in).
+      useSessionStore.getState().signedOut("signed-out");
     }
   };
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogTrigger asChild>
-        <Button variant="destructive" size="sm">
-          Delete account
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <form noValidate onSubmit={(event) => void onSubmit(event)} className="grid gap-4">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete your account?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Your account is removed for good and you're signed out everywhere. Translations are never stored, so
-              nothing else remains. This can't be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <PasswordField
-            ref={inputRef}
-            label="Password"
-            name="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            error={error}
-          />
-          <AlertDialogFooter>
-            <AlertDialogCancel type="button" disabled={pending}>
-              Cancel
-            </AlertDialogCancel>
-            <Button type="submit" variant="destructive" disabled={pending}>
-              {pending ? "Deleting…" : "Delete account"}
-            </Button>
-          </AlertDialogFooter>
-        </form>
-      </AlertDialogContent>
-    </AlertDialog>
+    <PasswordConfirmDialog
+      label="Delete account"
+      pendingLabel="Deleting…"
+      title="Delete your account?"
+      description="Your account is removed for good and you're signed out everywhere. Translations are never stored, so nothing else remains. This can't be undone."
+      askPassword={hasPassword}
+      onConfirm={async (password) => {
+        await auth.deleteUser(password);
+        useSessionStore.getState().signedOut("deleted");
+      }}
+      recovery={(error) =>
+        toAppError(error).code === "SESSION_EXPIRED" && (
+          <Button type="button" variant="outline" className="justify-self-start" disabled={signingOut} onClick={() => void signInAgain()}>
+            Sign out & sign in
+          </Button>
+        )
+      }
+    />
   );
 }

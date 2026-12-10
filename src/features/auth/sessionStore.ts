@@ -1,10 +1,11 @@
 import { create } from "zustand";
 import type { AuthUser } from "@/services/auth/types";
+import { toAppError } from "@/services/errors";
 
 export type SessionStatus = "loading" | "error" | "signed-in" | "signed-out";
 
 /** Why the sign-in screen is showing, so it can say so. */
-export type SessionNotice = "signed-out" | "expired" | "deleted" | "other-tab" | "password-reset" | "everywhere";
+export type SessionNotice = "signed-out" | "expired" | "deleted" | "other-tab" | "password-reset" | "everywhere" | "two-factor-expired";
 
 interface SessionState {
   status: SessionStatus;
@@ -38,3 +39,14 @@ export const useSessionStore = create<SessionState>()((set) => ({
   setNotice: (notice) => set({ notice }),
   awaitConfirmation: (email, unverified = false) => set({ pendingEmail: email, pendingUnverified: unverified }),
 }));
+
+/** 401s that refuse a code, not the session. */
+const CODE_REFUSALS = new Set(["INVALID_CODE", "INVALID_BACKUP_CODE", "INVALID_TWO_FACTOR_COOKIE"]);
+
+/** A 401 means this browser's session has already ended (e.g. signed out from another device): sign this tab out. */
+export function endIfSignedOut(error: unknown): boolean {
+  const { status, code } = toAppError(error);
+  if (status !== 401 || (code && CODE_REFUSALS.has(code))) return false;
+  useSessionStore.getState().signedOut("expired");
+  return true;
+}

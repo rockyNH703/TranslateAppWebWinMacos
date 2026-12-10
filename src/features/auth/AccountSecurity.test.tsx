@@ -31,11 +31,13 @@ function setup(configure?: (auth: ReturnType<typeof testAuth>) => void) {
 }
 
 const security = () => screen.getByRole("region", { name: "Account security" });
+// Only the device rows (the security area also lists the sign-in methods).
+const deviceRows = () => within(screen.getByRole("list", { name: "Signed-in devices" })).getAllByRole("listitem");
 const currentField = () => screen.getByLabelText("Current password", { selector: "input" });
 const newField = () => screen.getByLabelText("New password", { selector: "input" });
 
 beforeEach(() => {
-  useSessionStore.getState().signedIn({ id: "u1", name: TEST_ACCOUNT.name, email: TEST_ACCOUNT.email, emailVerified: true });
+  useSessionStore.getState().signedIn({ id: "u1", name: TEST_ACCOUNT.name, email: TEST_ACCOUNT.email, emailVerified: true, twoFactorEnabled: false });
 });
 
 describe("Change password", () => {
@@ -53,7 +55,7 @@ describe("Change password", () => {
     const { auth, user } = setup();
     const change = vi.spyOn(auth, "changePassword");
     await within(security()).findByText("This device");
-    const before = within(security()).getAllByRole("listitem").length;
+    const before = deviceRows().length;
     expect(before).toBeGreaterThan(1);
 
     await user.type(currentField(), TEST_ACCOUNT.password);
@@ -64,7 +66,7 @@ describe("Change password", () => {
     expect(change).toHaveBeenCalledWith(TEST_ACCOUNT.password, "a-brand-new-secret");
     expect(currentField()).toHaveValue("");
     expect(newField()).toHaveValue("");
-    await waitFor(() => expect(within(security()).getAllByRole("listitem")).toHaveLength(1));
+    await waitFor(() => expect(deviceRows()).toHaveLength(1));
     expect(screen.getByRole("button", { name: "Change password" })).toHaveFocus();
   });
 
@@ -161,7 +163,7 @@ describe("Your devices", () => {
     await user.click(screen.getByRole("button", { name: "Sign out of other devices" }));
     expect(revokeOthers).toHaveBeenCalled();
     expect(await within(security()).findByText("Other devices were signed out.")).toBeInTheDocument();
-    await waitFor(() => expect(within(security()).getAllByRole("listitem")).toHaveLength(1));
+    await waitFor(() => expect(deviceRows()).toHaveLength(1));
     expect(screen.getByRole("button", { name: "Sign out of other devices" })).toBeDisabled();
   });
 
