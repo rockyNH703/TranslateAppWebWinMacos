@@ -35,3 +35,11 @@ Thumbs.db
 
 # local API notes (may contain credentials) - never commit
 ollalink_apis.txt
+# owner credential files kept beside the repo (Cloudflare token, OllaStack mail token) - never commit
+cf_token.txt
+ollastack.txt
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
