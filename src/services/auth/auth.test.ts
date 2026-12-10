@@ -82,6 +82,72 @@ describe("live auth service", () => {
     await expect(auth.requestPasswordReset("a@b.co")).rejects.toMatchObject({ kind: "rate-limited", retryAfterSeconds: 42 });
   });
 
+  it("changes the password and manages devices at the documented endpoints", async () => {
+    const { calls, fetchImpl } = recordingFetch((url) =>
+      url.endsWith("/change-password") ? json({ token: null, user: { id: "u1", name: "Ada", email: "a@b.co", emailVerified: true } }) : json({ status: true }),
+    );
+    const auth = createLiveAuthService("https://app.test", fetchImpl);
+    await auth.changePassword("old-password-1", "new-password-1");
+    await auth.revokeDevice("s2");
+    await auth.revokeOtherSessions();
+    await auth.revokeSessions();
+    expect(calls.map((c) => [c.url.replace("https://app.test", ""), c.init.method, c.body])).toEqual([
+      ["/v1/auth/change-password", "POST", { currentPassword: "old-password-1", newPassword: "new-password-1" }],
+      ["/v1/auth/devices/revoke", "POST", { id: "s2" }],
+      ["/v1/auth/revoke-other-sessions", "POST", {}],
+      ["/v1/auth/revoke-sessions", "POST", {}],
+    ]);
+    expect(calls.every((c) => c.init.credentials === "include")).toBe(true);
+  });
+
+  it("lists the signed-in devices", async () => {
+    const device = {
+      id: "s1",
+      current: true,
+      createdAt: "2026-12-01T10:00:00.000Z",
+      lastActiveAt: "2026-12-10T09:00:00.000Z",
+      expiresAt: "2026-12-17T09:00:00.000Z",
+      userAgent: null,
+    };
+    const other = { ...device, id: "s2", current: false, userAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:135.0) Gecko/20100101 Firefox/135.0" };
+    const { calls, fetchImpl } = recordingFetch(() => json({ devices: [device, other] }));
+    const auth = createLiveAuthService("https://app.test", fetchImpl);
+    expect(await auth.listDevices()).toEqual([device, other]);
+    expect(calls[0].url).toBe("https://app.test/v1/auth/devices");
+    expect(calls[0].init.method ?? "GET").toBe("GET");
+    expect(calls[0].init.credentials).toBe("include");
+  });
+
+  it("rejects a device list of the wrong shape", async () => {
+    const { fetchImpl } = recordingFetch(() => json({ devices: [{ id: "s1", current: "yes" }] }));
+    await expect(createLiveAuthService("https://app.test", fetchImpl).listDevices()).rejects.toMatchObject({ kind: "invalid-response" });
+  });
+
+  it("keeps the password-policy, device and lockout codes", async () => {
+    const { fetchImpl } = recordingFetch((url) => {
+      if (url.endsWith("/change-password")) return json({ code: "PASSWORD_TOO_COMMON", message: "x" }, 400);
+      if (url.endsWith("/devices/revoke")) return json({ code: "DEVICE_NOT_FOUND", message: "x" }, 404);
+      if (url.endsWith("/devices")) return json({ message: "Unauthorized" }, 401);
+      return json({ code: "TOO_MANY_ATTEMPTS", message: "x" }, 429, { "Retry-After": "900" });
+    });
+    const auth = createLiveAuthService("https://app.test", fetchImpl);
+    await expect(auth.changePassword("a", "b")).rejects.toMatchObject({ code: "PASSWORD_TOO_COMMON", status: 400 });
+    await expect(auth.revokeDevice("gone")).rejects.toMatchObject({ code: "DEVICE_NOT_FOUND", status: 404 });
+    await expect(auth.listDevices()).rejects.toMatchObject({ status: 401 });
+    await expect(auth.signIn({ email: "a@b.co", password: "x" })).rejects.toMatchObject({
+      kind: "rate-limited",
+      code: "TOO_MANY_ATTEMPTS",
+      retryAfterSeconds: 900,
+    });
+  });
+
+  it("reads a session answer that carries no session token", async () => {
+    const { fetchImpl } = recordingFetch(() =>
+      json({ session: { id: "s1", expiresAt: "2027-01-01" }, user: { id: "u1", name: "Ada", email: "a@b.co", emailVerified: true } }),
+    );
+    expect(await createLiveAuthService("https://app.test", fetchImpl).getSession()).toMatchObject({ id: "u1" });
+  });
+
   it("fails closed without a configured address", async () => {
     await expect(createLiveAuthService(null).getSession()).rejects.toMatchObject({ kind: "unavailable" });
   });
@@ -125,5 +191,84 @@ describe("demo auth service", () => {
     expect(Object.values({ ...sessionStorage }).join("\n")).not.toContain(account.password);
     // A reload in the same tab keeps the demo session.
     expect(await createMockAuthService({ latencyMs: 0, storage: sessionStorage }).getSession()).toMatchObject({ email: account.email });
+  });
+
+  const signedIn = () => createMockAuthService({ latencyMs: 0, storage: null, account: { ...account, signedIn: true } });
+
+  it("changes the password only with the right current password, and signs the other devices out", async () => {
+    const auth = signedIn();
+    expect((await auth.listDevices()).filter((d) => !d.current).length).toBeGreaterThan(0);
+    await expect(auth.changePassword("wrong-password", "brand-new-pass-1")).rejects.toMatchObject({ code: "INVALID_PASSWORD", status: 400 });
+    await expect(auth.changePassword(account.password, "short")).rejects.toMatchObject({ code: "PASSWORD_TOO_SHORT" });
+    await auth.changePassword(account.password, "brand-new-pass-1");
+    const devices = await auth.listDevices();
+    expect(devices).toHaveLength(1);
+    expect(devices[0].current).toBe(true);
+    expect(await auth.getSession()).not.toBeNull();
+    await auth.signOut();
+    await expect(auth.signIn(account)).rejects.toMatchObject({ code: "INVALID_EMAIL_OR_PASSWORD" });
+    await auth.signIn({ ...account, password: "brand-new-pass-1" });
+  });
+
+  it("refuses common passwords and passwords that contain the name or email", async () => {
+    const auth = signedIn();
+    await expect(auth.signUp({ name: "Bob", email: "bob@example.com", password: "password123" })).rejects.toMatchObject({
+      code: "PASSWORD_TOO_COMMON",
+      status: 400,
+    });
+    await expect(auth.signUp({ name: "Bob", email: "robert@example.com", password: "my-robert-secret" })).rejects.toMatchObject({
+      code: "PASSWORD_CONTAINS_EMAIL",
+    });
+    await expect(auth.signUp({ name: "Bobby Tables", email: "x1@example.com", password: "xx-bobby tables-xx" })).rejects.toMatchObject({
+      code: "PASSWORD_CONTAINS_EMAIL",
+    });
+    await expect(auth.resetPassword("1234567890", "reset-token")).rejects.toMatchObject({ code: "PASSWORD_TOO_COMMON" });
+    await expect(auth.changePassword(account.password, "ADA-is-my-name-1")).rejects.toMatchObject({ code: "PASSWORD_CONTAINS_EMAIL" });
+  });
+
+  it("locks sign-in for an email after 5 failures in 15 minutes, also for addresses without an account", async () => {
+    let now = Date.parse("2026-12-10T10:00:00Z");
+    const auth = createMockAuthService({ latencyMs: 0, storage: null, account, now: () => now });
+    for (let i = 0; i < 5; i++) {
+      await expect(auth.signIn({ ...account, password: "wrong-password" })).rejects.toMatchObject({ code: "INVALID_EMAIL_OR_PASSWORD" });
+    }
+    await expect(auth.signIn(account)).rejects.toMatchObject({ kind: "rate-limited", status: 429, code: "TOO_MANY_ATTEMPTS", retryAfterSeconds: 900 });
+    now += 10 * 60_000;
+    await expect(auth.signIn(account)).rejects.toMatchObject({ code: "TOO_MANY_ATTEMPTS", retryAfterSeconds: 300 });
+    now += 5 * 60_000;
+    await auth.signIn(account);
+
+    for (let i = 0; i < 5; i++) {
+      await expect(auth.signIn({ email: "nobody@example.com", password: "x" })).rejects.toMatchObject({ code: "INVALID_EMAIL_OR_PASSWORD" });
+    }
+    await expect(auth.signIn({ email: "NOBODY@example.com", password: "x" })).rejects.toMatchObject({ code: "TOO_MANY_ATTEMPTS" });
+  });
+
+  it("lists, revokes and signs out devices", async () => {
+    const auth = signedIn();
+    const devices = await auth.listDevices();
+    expect(devices.filter((d) => d.current)).toHaveLength(1);
+    const others = devices.filter((d) => !d.current);
+    expect(others.length).toBeGreaterThanOrEqual(2);
+    // newest activity first
+    expect(devices.map((d) => d.lastActiveAt)).toEqual(devices.map((d) => d.lastActiveAt).sort().reverse());
+
+    await auth.revokeDevice(others[0].id);
+    expect((await auth.listDevices()).map((d) => d.id)).not.toContain(others[0].id);
+    await expect(auth.revokeDevice(others[0].id)).rejects.toMatchObject({ code: "DEVICE_NOT_FOUND", status: 404 });
+
+    await auth.revokeOtherSessions();
+    expect((await auth.listDevices()).every((d) => d.current)).toBe(true);
+
+    await auth.revokeSessions();
+    expect(await auth.getSession()).toBeNull();
+    await expect(auth.listDevices()).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("signs this browser out when its own device is revoked", async () => {
+    const auth = signedIn();
+    const current = (await auth.listDevices()).find((d) => d.current);
+    await auth.revokeDevice(current?.id ?? "");
+    expect(await auth.getSession()).toBeNull();
   });
 });

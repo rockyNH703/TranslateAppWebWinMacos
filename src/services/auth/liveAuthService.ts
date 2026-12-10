@@ -1,5 +1,5 @@
 import { isNonEmptyString, isRecord } from "@/lib/persist";
-import type { AuthService, AuthUser } from "@/services/auth/types";
+import type { AuthDevice, AuthService, AuthUser } from "@/services/auth/types";
 import { AppError } from "@/services/errors";
 import { createHttpClient, type HttpRequest } from "@/services/http/httpClient";
 
@@ -13,6 +13,18 @@ function parseUser(data: unknown): AuthUser | null {
   const { id, name, email, emailVerified } = data.user;
   if (!isNonEmptyString(id) || typeof name !== "string" || !isNonEmptyString(email)) throw new Error("not a user");
   return { id, name, email, emailVerified: emailVerified === true };
+}
+
+function parseDevices(data: unknown): AuthDevice[] {
+  if (!isRecord(data) || !Array.isArray(data.devices)) throw new Error("not a device list");
+  return data.devices.map((item: unknown) => {
+    if (!isRecord(item)) throw new Error("not a device");
+    const { id, current, createdAt, lastActiveAt, expiresAt, userAgent } = item;
+    if (!isNonEmptyString(id) || typeof current !== "boolean") throw new Error("not a device");
+    if (typeof createdAt !== "string" || typeof lastActiveAt !== "string" || typeof expiresAt !== "string") throw new Error("not a device");
+    if (userAgent !== null && typeof userAgent !== "string") throw new Error("not a device");
+    return { id, current, createdAt, lastActiveAt, expiresAt, userAgent };
+  });
 }
 
 /**
@@ -41,5 +53,10 @@ export function createLiveAuthService(baseUrl: string | null, fetchImpl?: typeof
     resetPassword: (newPassword, token) => post("/reset-password", { newPassword, token }),
     signOut: () => post("/sign-out", {}),
     deleteUser: (password) => post("/delete-user", { password }),
+    changePassword: (currentPassword, newPassword) => post("/change-password", { currentPassword, newPassword }),
+    listDevices: () => send({ path: "/devices" }, parseDevices),
+    revokeDevice: (id) => post("/devices/revoke", { id }),
+    revokeOtherSessions: () => post("/revoke-other-sessions", {}),
+    revokeSessions: () => post("/revoke-sessions", {}),
   };
 }

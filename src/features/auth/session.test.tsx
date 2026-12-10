@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/app/App";
@@ -154,6 +154,65 @@ describe("signing out", () => {
     act(() => useSessionStore.getState().signedOut("expired"));
     expect(await screen.findByRole("status")).toHaveTextContent("Your session ended. Sign in again to continue.");
     expect(window.location.pathname).toBe("/sign-in");
+  });
+
+  it("signs out everywhere: revokes every session, clears content, tells other tabs and says why", async () => {
+    at("/settings");
+    const auth = testAuth();
+    const revokeAll = vi.spyOn(auth, "revokeSessions");
+    const user = userEvent.setup();
+    render(<App services={testServices({ auth })} />);
+    act(() => useTranslatorStore.getState().replaceInput("Thank you"));
+    await user.click(await screen.findByRole("button", { name: "Sign out everywhere" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Sign out everywhere" }));
+
+    expect(await screen.findByRole("heading", { name: "Sign in", level: 1 })).toBeInTheDocument();
+    expect(revokeAll).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent("You were signed out on all devices.");
+    expect(window.location.pathname).toBe("/sign-in");
+    expect(useTranslatorStore.getState().input).toBe("");
+    expect(FakeBroadcastChannel.instances.flatMap((c) => c.posted)).toEqual(["signed-out"]);
+  });
+
+  it("stays signed in and says so when signing out everywhere fails", async () => {
+    at("/settings");
+    const auth = testAuth();
+    vi.spyOn(auth, "revokeSessions").mockRejectedValue(new AppError("network", "offline"));
+    const user = userEvent.setup();
+    render(<App services={testServices({ auth })} />);
+    await user.click(await screen.findByRole("button", { name: "Sign out everywhere" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Sign out everywhere" }));
+    expect(await screen.findByText(/Couldn't sign out everywhere/)).toBeInTheDocument();
+    expect(useSessionStore.getState().status).toBe("signed-in");
+  });
+
+  it("checks the session again when the tab comes back, and signs out a device that was signed out elsewhere", async () => {
+    at("/");
+    const auth = testAuth();
+    render(<App services={testServices({ auth })} />);
+    await screen.findByLabelText("Text to translate");
+    const getSession = vi.spyOn(auth, "getSession").mockResolvedValue(null);
+    const later = Date.now() + 5 * 60_000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(await screen.findByRole("heading", { name: "Sign in", level: 1 })).toBeInTheDocument();
+    expect(getSession).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent("Your session ended. Sign in again to continue.");
+  });
+
+  it("does not re-check the session on every quick tab switch, and ignores a failed check", async () => {
+    at("/");
+    const auth = testAuth();
+    render(<App services={testServices({ auth })} />);
+    await screen.findByLabelText("Text to translate");
+    const getSession = vi.spyOn(auth, "getSession").mockRejectedValue(new AppError("network", "offline"));
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(getSession).not.toHaveBeenCalled();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 5 * 60_000);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
+    expect(useSessionStore.getState().status).toBe("signed-in");
   });
 
   it("keeps the first reason when a late expiry follows a sign-out", () => {

@@ -40,8 +40,9 @@ test("the account journey: sign up, confirm, sign in, translate, sign out, delet
 
   // Sign out, then back in (a wrong password first).
   await openSettings(page);
-  await expect(page.getByRole("region", { name: "Account" })).toContainText(ACCOUNT.email);
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("region", { name: "Account", exact: true })).toContainText(ACCOUNT.email);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByRole("status")).toHaveText("You're signed out.");
   await signIn(page, "not-the-password");
   await expect(page.getByRole("alert")).toContainText("That email and password don't match.");
@@ -55,7 +56,7 @@ test("the account journey: sign up, confirm, sign in, translate, sign out, delet
 
   // Sign out: nothing of it comes back with Back, and nothing was stored.
   await openSettings(page);
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/sign-in/);
@@ -77,6 +78,7 @@ test("the account journey: sign up, confirm, sign in, translate, sign out, delet
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Password", { exact: true }).fill(ACCOUNT.password);
   await dialog.getByRole("button", { name: "Delete account" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByRole("status")).toHaveText("Your account was deleted.");
   await signIn(page);
   await expect(page.getByRole("alert")).toContainText("That email and password don't match.");

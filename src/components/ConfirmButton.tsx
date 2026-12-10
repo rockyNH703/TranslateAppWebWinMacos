@@ -22,10 +22,11 @@ interface ConfirmButtonProps {
   disabled?: boolean;
   variant?: "outline" | "ghost" | "destructive";
   size?: "default" | "sm" | "icon";
+  className?: string;
   "aria-label"?: string;
 }
 
-/** A destructive action that always asks first (clear history, clear saved phrases, reset settings). */
+/** A destructive action that always asks first (reset settings, sign out everywhere). */
 export function ConfirmButton({
   children,
   title,
@@ -35,12 +36,13 @@ export function ConfirmButton({
   disabled,
   variant = "outline",
   size = "default",
+  className,
   ...rest
 }: ConfirmButtonProps) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant={variant} size={size} disabled={disabled} aria-label={rest["aria-label"]}>
+        <Button variant={variant} size={size} className={className} disabled={disabled} aria-label={rest["aria-label"]}>
           {children}
         </Button>
       </AlertDialogTrigger>

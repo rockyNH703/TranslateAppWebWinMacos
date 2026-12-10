@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { useServices } from "@/app/services";
 import { Button } from "@/components/ui/button";
 import { APP_NAME, APP_VERSION, env } from "@/config/env";
+import { ChangePasswordForm, DevicesSection } from "@/features/auth/AccountSecurity";
 import { DeleteAccountButton } from "@/features/auth/DeleteAccountButton";
 import { useSessionStore } from "@/features/auth/sessionStore";
 import { LanguagePicker, type PickerSide } from "@/features/languages/LanguagePicker";
@@ -116,6 +117,11 @@ export default function SettingsPage() {
       <PageHeader title="Settings" />
       <div className="flex max-w-3xl flex-col gap-7">
         <AccountGroup />
+
+        <Group title="Account security">
+          <ChangePasswordForm />
+          <DevicesSection />
+        </Group>
 
         <Group title="Appearance">
           <Row

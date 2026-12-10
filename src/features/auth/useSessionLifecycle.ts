@@ -9,6 +9,8 @@ import { useSessionStore } from "@/features/auth/sessionStore";
 /** Tabs of this app tell each other about a sign-out (same origin only). */
 export const AUTH_CHANNEL = "verba.auth";
 const SIGNED_OUT = "signed-out";
+/** A tab coming back re-checks its session at most this often (another device may have signed it out). */
+const RECHECK_INTERVAL_MS = 60_000;
 
 /**
  * Wired once at the root: restores the session on load (and on "Try again"), and when the session ends for any reason
@@ -62,4 +64,28 @@ export function useSessionLifecycle(): void {
       window.removeEventListener("pageshow", onPageShow);
     };
   }, [gateway, navigate, queryClient]);
+
+  // A tab coming back to the front asks the server quietly (no loading screen): if this device was signed out from
+  // another one (Your devices, Sign out everywhere, a password change), it signs out here too. A failed check (offline)
+  // changes nothing; the gateway's 401 still catches an ended session on the next request.
+  useEffect(() => {
+    if (status !== "signed-in") return;
+    let lastCheck = Date.now();
+    let cancelled = false;
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible" || Date.now() - lastCheck < RECHECK_INTERVAL_MS) return;
+      lastCheck = Date.now();
+      auth.getSession().then(
+        (user) => {
+          if (!cancelled && !user) useSessionStore.getState().signedOut("expired");
+        },
+        () => undefined,
+      );
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [auth, status]);
 }

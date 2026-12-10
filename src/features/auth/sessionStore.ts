@@ -4,7 +4,7 @@ import type { AuthUser } from "@/services/auth/types";
 export type SessionStatus = "loading" | "error" | "signed-in" | "signed-out";
 
 /** Why the sign-in screen is showing, so it can say so. */
-export type SessionNotice = "signed-out" | "expired" | "deleted" | "other-tab" | "password-reset";
+export type SessionNotice = "signed-out" | "expired" | "deleted" | "other-tab" | "password-reset" | "everywhere";
 
 interface SessionState {
   status: SessionStatus;

@@ -16,6 +16,7 @@ const NOTICES: Record<SessionNotice, string> = {
   deleted: "Your account was deleted.",
   "other-tab": "You signed out in another tab.",
   "password-reset": "Your password was changed. Sign in with the new one.",
+  everywhere: "You were signed out on all devices.",
 };
 
 const LINK_EXPIRED = "That link has expired or was already used. Sign in, and if your email isn't confirmed yet we'll send a new link.";

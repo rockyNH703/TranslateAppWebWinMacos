@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/app/App";
@@ -64,6 +64,20 @@ describe("Create account", () => {
     await user.type(passwordInput(), "another-password");
     await user.click(screen.getByRole("button", { name: "Create account" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("An account with this email already exists.");
+  });
+
+  it("refuses a common password, or one that contains the name or email", async () => {
+    renderSignedOut("/sign-up");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Name"), "Grace");
+    await user.type(screen.getByLabelText("Email"), "grace@example.com");
+    await user.type(passwordInput(), "password123");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This password is too common and easy to guess. Choose a different one.");
+    await user.clear(passwordInput());
+    await user.type(passwordInput(), "grace-the-admiral");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Don't use your name or email address in your password.");
   });
 
   it("sends the user to Check your email, with a resend that waits between sends", async () => {
@@ -134,6 +148,18 @@ describe("Sign in", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts. Try again in 30 seconds.");
   });
 
+  it("explains the lockout after repeated failed sign-ins for one email", async () => {
+    renderSignedOut("/sign-in");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Email"), TEST_ACCOUNT.email);
+    for (let i = 0; i < 6; i++) {
+      await user.type(passwordInput(), "not-the-password");
+      await user.click(screen.getByRole("button", { name: "Sign in" }));
+      await waitFor(() => expect(passwordInput()).toHaveValue(""));
+    }
+    expect(screen.getByRole("alert")).toHaveTextContent("Too many sign-in attempts for this email. Try again in 15 minutes.");
+  });
+
   it("explains an expired confirmation link", async () => {
     renderSignedOut("/?error=INVALID_TOKEN");
     await screen.findByRole("heading", { name: "Sign in", level: 1 });
@@ -186,6 +212,19 @@ describe("Forgot and reset password", () => {
     renderSignedOut("/reset-password?error=INVALID_TOKEN");
     expect(await screen.findByRole("heading", { name: "This link has expired", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Request a new link" })).toHaveAttribute("href", "/forgot-password");
+  });
+
+  it.each([
+    ["PASSWORD_TOO_COMMON", "This password is too common and easy to guess. Choose a different one."],
+    ["PASSWORD_CONTAINS_EMAIL", "Don't use your name or email address in your password."],
+  ])("explains a refused new password (%s)", async (code, message) => {
+    const auth = testAuth(false);
+    vi.spyOn(auth, "resetPassword").mockRejectedValue(new AppError("invalid-request", "x", { status: 400, code }));
+    renderSignedOut("/reset-password?token=reset-123", auth);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("New password", { selector: "input" }), "some-new-password");
+    await user.click(screen.getByRole("button", { name: "Set new password" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
   });
 
   it("sets a new password, takes the token out of the address bar and returns to Sign in", async () => {
