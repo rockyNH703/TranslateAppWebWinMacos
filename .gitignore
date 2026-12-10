@@ -43,3 +43,6 @@ ollastack.txt
 *.p12
 *.pfx
 secrets/
+google_oauth.txt
+apple_signin/
+*.p8
