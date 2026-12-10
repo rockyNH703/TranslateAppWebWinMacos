@@ -41,9 +41,10 @@ redirect with PKCE; web side `src/platform/desktopAuth.ts`, shell side `src-taur
    same confirmation code and "Continue only if Verba for Windows shows this code."; only a real click on **Continue**
    calls `POST /v1/auth/desktop/handoff {challenge, state, port}` and follows the answer, and only if it is
    `http://127.0.0.1:<port>/callback?…`. **Cancel** hands nothing over.
-4. The listener answers `GET /callback?code&state` with a small "You can close this tab" page (other paths 404 and it
-   keeps waiting), checks the state, brings the window forward and emits `desktop-auth` `{state, code}` or
-   `{state, error: state_mismatch | bad_request | timeout | cancelled}`.
+4. The listener answers `GET /callback?code&state` with a small "You can close this tab" page, brings the window
+   forward and emits `desktop-auth` `{state, code}`, or `{state, error: bad_request | timeout | cancelled}`. Any web
+   page or program on the PC can reach the port, so a request without this attempt's state (or to another path) gets a
+   404 and the wait goes on; each connection has 2 s in total to send its request.
 5. The app trades the code: `POST /v1/auth/desktop/exchange {code, verifier}` (same origin, cookie transport); the
    server sets the session cookie; then the session is restored like any sign-in. An expired or used code, or one whose
    web session has ended, answers 400 `INVALID_CODE` ("Sign-in in your browser didn't finish. Try again.").

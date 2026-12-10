@@ -93,13 +93,19 @@ fn parse_callback(head: &str, expected_state: &str) -> Callback {
     }
 }
 
-/// The request head (up to the blank line), or None when the client sends nothing usable in time.
+/// The request head (up to the blank line), or None when the client sends nothing usable within READ_TIMEOUT in
+/// total (a per-read timeout alone would let a client that sends a byte now and then hold the listener).
 fn read_head(stream: &mut TcpStream) -> Option<String> {
+    let give_up = Instant::now() + READ_TIMEOUT;
     stream.set_nonblocking(false).ok()?;
-    stream.set_read_timeout(Some(READ_TIMEOUT)).ok()?;
     let mut head = Vec::new();
     let mut chunk = [0u8; 1024];
     while !head.windows(4).any(|window| window == b"\r\n\r\n") {
+        let left = give_up.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return None;
+        }
+        stream.set_read_timeout(Some(left)).ok()?;
         let read = stream.read(&mut chunk).ok()?;
         if read == 0 || head.len() + read > MAX_HEAD_BYTES {
             return None;
@@ -169,15 +175,13 @@ fn serve(socket: &TcpListener, state: &str, cancel: &AtomicBool, deadline: Insta
                 respond(&mut stream, "200 OK", SIGNED_IN_PAGE);
                 return Outcome::Code { state: state.to_owned(), code };
             }
-            Callback::StateMismatch => {
-                respond(&mut stream, "400 Bad Request", FAILED_PAGE);
-                return failed("state_mismatch");
-            }
             Callback::BadRequest => {
                 respond(&mut stream, "400 Bad Request", FAILED_PAGE);
                 return failed("bad_request");
             }
-            Callback::NotFound => respond(&mut stream, "404 Not Found", NOT_FOUND_PAGE),
+            // Any web page or program on this PC can reach the port: without this attempt's state a request is not
+            // the browser hand-off and must not end the wait (it would let anyone cancel a sign-in).
+            Callback::StateMismatch | Callback::NotFound => respond(&mut stream, "404 Not Found", NOT_FOUND_PAGE),
         }
     }
     failed("timeout")
@@ -277,11 +281,13 @@ mod tests {
         assert_eq!(serde_json::to_string(&error).expect("json"), r#"{"state":"s","error":"timeout"}"#);
     }
 
+    /// The listener's answer, or "" when none comes within 10 s (a failing test must not hang).
     fn send(port: u16, raw: &str) -> String {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        stream.set_read_timeout(Some(Duration::from_secs(10))).expect("timeout");
         stream.write_all(raw.as_bytes()).expect("write");
         let mut answer = String::new();
-        stream.read_to_string(&mut answer).expect("read");
+        let _ = stream.read_to_string(&mut answer);
         answer
     }
 
@@ -312,14 +318,51 @@ mod tests {
     }
 
     #[test]
-    fn ends_on_a_foreign_state_on_cancel_and_on_timeout() {
+    fn a_foreign_state_cannot_end_the_wait() {
+        // Any web page or program on this PC can reach the port; only the real browser hand-off has the state.
         let (socket, port) = listening();
         let cancel = AtomicBool::new(false);
-        let client = thread::spawn(move || send(port, &request("/callback?code=x&state=someone-elses-state")));
+        let client = thread::spawn(move || {
+            let foreign = send(port, &request("/callback?code=x&state=someone-elses-state"));
+            send(port, &request(&format!("/callback?code=real&state={STATE}")));
+            foreign
+        });
         let outcome = serve(&socket, STATE, &cancel, Instant::now() + Duration::from_secs(10));
-        assert!(client.join().expect("client").starts_with("HTTP/1.1 400 Bad Request\r\n"));
-        assert_eq!(outcome, Outcome::Error { state: STATE.into(), error: "state_mismatch" });
+        assert!(client.join().expect("client").starts_with("HTTP/1.1 404 Not Found\r\n"));
+        assert_eq!(outcome, Outcome::Code { state: STATE.into(), code: "real".into() });
+    }
 
+    #[test]
+    fn a_slow_client_cannot_hold_the_listener() {
+        let (socket, port) = listening();
+        let cancel = AtomicBool::new(false);
+        // Connects first and dribbles a request that never ends, one byte every half second for 8 s.
+        let mut slow = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        let dribble = thread::spawn(move || {
+            for _ in 0..16 {
+                if slow.write_all(b"a").is_err() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(500));
+            }
+        });
+        let client = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(200));
+            let started = Instant::now();
+            let answer = send(port, &request(&format!("/callback?code=real&state={STATE}")));
+            (answer, started.elapsed())
+        });
+        let outcome = serve(&socket, STATE, &cancel, Instant::now() + Duration::from_secs(20));
+        let (answer, waited) = client.join().expect("client");
+        dribble.join().expect("dribble");
+        assert_eq!(outcome, Outcome::Code { state: STATE.into(), code: "real".into() });
+        assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(waited < READ_TIMEOUT + Duration::from_secs(2), "waited {waited:?}");
+    }
+
+    #[test]
+    fn ends_on_cancel_and_on_timeout() {
+        let cancel = AtomicBool::new(false);
         let (socket, _) = listening();
         let cancelled = AtomicBool::new(true);
         let outcome = serve(&socket, STATE, &cancelled, Instant::now() + Duration::from_secs(10));
