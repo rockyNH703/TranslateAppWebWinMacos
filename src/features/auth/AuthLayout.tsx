@@ -21,12 +21,13 @@ export function AuthLayout({ title, description, children, footer }: AuthLayoutP
   }, [title]);
 
   return (
-    <div className="flex min-h-dvh flex-col px-4 py-6 sm:px-6 sm:py-10">
-      <header className="mx-auto flex w-full max-w-md items-center justify-between gap-3">
+    <div className="flex min-h-dvh flex-col">
+      {/* The brand stays in the page's top-left corner (sticky, on the page colour), the task card centred below. */}
+      <header className="sticky top-0 z-10 flex w-full items-center justify-between gap-3 bg-background px-4 py-4 sm:px-6 sm:py-5 lg:px-8">
         <BrandMark />
         <DemoNotice />
       </header>
-      <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-8 outline-none">
+      <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 pt-4 pb-10 outline-none sm:px-0 sm:pb-14">
         <section aria-labelledby={headingId} className="rounded-card border-2 border-outline bg-card p-5 shadow-card sm:p-8">
           <h1 id={headingId} className="font-heading text-[1.75rem] leading-tight font-black tracking-[-0.02em] text-balance">
             {title}
