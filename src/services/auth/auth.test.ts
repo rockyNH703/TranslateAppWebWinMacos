@@ -151,6 +151,31 @@ describe("live auth service", () => {
   it("fails closed without a configured address", async () => {
     await expect(createLiveAuthService(null).getSession()).rejects.toMatchObject({ kind: "unavailable" });
   });
+
+  it("trades the desktop app's one-time code for a session cookie, like any web request", async () => {
+    const { calls, fetchImpl } = recordingFetch(() => json({ user: { id: "u1", name: "Ada", email: "a@b.co", emailVerified: true } }));
+    const auth = createLiveAuthService("https://app.test", fetchImpl);
+    await auth.exchangeDesktopCode?.("one-time-code", "v".repeat(64));
+    expect(calls[0].url).toBe("https://app.test/v1/auth/desktop/exchange");
+    expect(calls[0].init.method).toBe("POST");
+    expect(calls[0].init.credentials).toBe("include");
+    expect(header(calls[0].init, "Authorization")).toBeUndefined();
+    expect(calls[0].body).toEqual({ code: "one-time-code", verifier: "v".repeat(64) });
+  });
+
+  it("hands this browser's session to the desktop app and returns its callback address", async () => {
+    const redirect = "http://127.0.0.1:49152/callback?code=abc&state=s";
+    const { calls, fetchImpl } = recordingFetch(() => json({ redirect }));
+    const auth = createLiveAuthService("https://app.test", fetchImpl);
+    const request = { challenge: "c".repeat(43), state: "s".repeat(16), port: 49152 };
+    expect(await auth.desktopHandoff(request)).toBe(redirect);
+    expect(calls[0].url).toBe("https://app.test/v1/auth/desktop/handoff");
+    expect(calls[0].init.credentials).toBe("include");
+    expect(calls[0].body).toEqual(request);
+
+    const odd = createLiveAuthService("https://app.test", recordingFetch(() => json({ redirect: 42 })).fetchImpl);
+    await expect(odd.desktopHandoff(request)).rejects.toMatchObject({ kind: "invalid-response" });
+  });
 });
 
 describe("demo auth service", () => {
@@ -263,6 +288,16 @@ describe("demo auth service", () => {
     await auth.revokeSessions();
     expect(await auth.getSession()).toBeNull();
     await expect(auth.listDevices()).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("hands a signed-in session to the desktop app's loopback address, never a signed-out one", async () => {
+    const request = { challenge: "c".repeat(43), state: "state-0123456789", port: 49152 };
+    const redirect = new URL(await signedIn().desktopHandoff(request));
+    expect(`${redirect.origin}${redirect.pathname}`).toBe("http://127.0.0.1:49152/callback");
+    expect(redirect.searchParams.get("state")).toBe(request.state);
+    expect(redirect.searchParams.get("code")).toBeTruthy();
+    const signedOut = createMockAuthService({ latencyMs: 0, storage: null });
+    await expect(signedOut.desktopHandoff(request)).rejects.toMatchObject({ status: 401 });
   });
 
   it("signs this browser out when its own device is revoked", async () => {

@@ -12,6 +12,8 @@ describe("auth routes", () => {
   it("returns only to screens of this app after sign-in", () => {
     expect(safeNext("?next=%2Fconversation")).toBe("/conversation");
     expect(safeNext("")).toBe("/");
+    // The desktop sign-in page needs its query back after the sign-in.
+    expect(safeNext(`?next=${encodeURIComponent("/desktop-sign-in?port=49152&state=abc")}`)).toBe("/desktop-sign-in?port=49152&state=abc");
     for (const hostile of ["//evil.example", "/\\evil.example", "https://evil.example/", "javascript:alert(1)", "/sign-in", "/reset-password", "/.//evil.example", "/a/..//evil.example"]) {
       expect(safeNext(`?next=${encodeURIComponent(hostile)}`), hostile).toBe("/");
     }
