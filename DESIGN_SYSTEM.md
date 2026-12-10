@@ -81,6 +81,7 @@ a white icon (observed). Sizes and spacing are the same as before the theme chan
 | `FormAlert` / `StatusNote` | form-level problem: 2px red outline, red icon, bold text, `role="alert"`; calm notice (signed out, link sent): muted tile with an info icon, `role="status"` |
 | Auth links | blue (`--select-text`), bold, underlined (never colour alone) |
 | `DeleteAccountButton` | `destructive` button → AlertDialog with a password field (error stays in the dialog, focus returns to the field); confirm is `destructive`, both buttons disabled while deleting |
+| Account emails (auth service, gateway repo `auth/src/emailTemplates.ts`) | verification and password reset in the same language as `AuthLayout`: white page, brand mark (`public/email/verba-mark.png`, the BrandMark tile with its amber shadow, 34px) + "Verba" in 900, one white card max 480px with a 2px ink outline, 12px corners and the 4px hard shadow, red uppercase eyebrow, Lato 900 heading (fallback Helvetica/Arial; no web fonts are loaded), muted body, red tactile button (2px ink outline, 3px hard shadow, 6px corners; full width under 520px), the link again as blue bold underlined text, muted footer. Tables + inline styles, light colour scheme, a plain-text part with the same words, nothing loaded from outside Verba's origin. Sender "Verba" |
 
 ## 6. Screens and interaction patterns (web routes)
 | Route | Screen | Key interactions |
