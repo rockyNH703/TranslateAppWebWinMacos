@@ -18,8 +18,8 @@
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm run lint && npm run test",
     "tauri": "tauri",
-    "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:dev": "node scripts/desktop-build.mjs --dev",
+    "desktop:build:release": "node scripts/desktop-build.mjs"
   },
   "dependencies": {
     "@fontsource/lato": "5.3.1",

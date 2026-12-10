@@ -1,18 +1,17 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Verba",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.verba.translator",
   "build": {
     "beforeDevCommand": "npm run dev",
-    "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
+    "frontendDist": "shell"
   },
   "app": {
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Verba",
         "width": 1200,
         "height": 800,
@@ -24,7 +23,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://localhost:8787 ws://localhost:8787 https://translate.namahos.com wss://translate.namahos.com; object-src 'none'; base-uri 'none'; form-action 'none'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src http://localhost:5173; object-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
   "bundle": {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-auth-cancel"
+description = "Enables the desktop_auth_cancel command without any pre-configured scope."
+commands.allow = ["desktop_auth_cancel"]
+
+[[permission]]
+identifier = "deny-desktop-auth-cancel"
+description = "Denies the desktop_auth_cancel command without any pre-configured scope."
+commands.deny = ["desktop_auth_cancel"]

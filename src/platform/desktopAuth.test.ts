@@ -119,6 +119,12 @@ describe("sign-in through the system browser", () => {
     expect(native.unlisten).toHaveBeenCalled();
   });
 
+  it("asks for an app update when this shell won't deliver the event", async () => {
+    native.listen.mockRejectedValue("event.listen not allowed");
+    await expect(waitForBrowserSignIn(PKCE, new AbortController().signal)).rejects.toMatchObject({ code: "SHELL_OUTDATED" });
+    expect(native.invoke).not.toHaveBeenCalled();
+  });
+
   it("does nothing native without a configured API address", async () => {
     appEnv.apiBaseUrl = null;
     await expect(waitForBrowserSignIn(PKCE, new AbortController().signal)).rejects.toMatchObject({ code: "BROWSER_UNAVAILABLE" });

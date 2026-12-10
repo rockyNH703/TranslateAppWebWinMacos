@@ -93,17 +93,19 @@ export async function waitForBrowserSignIn(pkce: Pkce, signal: AbortSignal): Pro
   const answered = new Promise<{ code: string } | AppError>((resolve) => (settle = resolve));
   const onAbort = () => settle(new AppError("aborted", "Sign-in in the browser was cancelled."));
   signal.addEventListener("abort", onAbort, { once: true });
-  // Registered before the shell starts listening, so even an instant callback is not missed.
-  const unlisten = await listen<unknown>(DESKTOP_AUTH_EVENT, ({ payload }) => {
-    const result = outcome(payload, pkce.state);
-    if (result) settle(result);
-  });
+  let unlisten: (() => void) | undefined;
   try {
-    if (signal.aborted) throw new AppError("aborted", "Sign-in in the browser was cancelled.");
     let port: number;
     try {
+      // Registered before the shell starts listening, so even an instant callback is not missed.
+      unlisten = await listen<unknown>(DESKTOP_AUTH_EVENT, ({ payload }) => {
+        const result = outcome(payload, pkce.state);
+        if (result) settle(result);
+      });
+      if (signal.aborted) throw new AppError("aborted", "Sign-in in the browser was cancelled.");
       port = await invoke<number>("desktop_auth_listen", { state: pkce.state });
     } catch (cause) {
+      if (cause instanceof AppError) throw cause;
       // shortcut: any refusal is read as "this shell predates the command" (binding 127.0.0.1:0 practically never fails).
       throw new AppError("unavailable", "This version of the app can't sign in through the browser.", { code: "SHELL_OUTDATED", cause });
     }
@@ -127,6 +129,6 @@ export async function waitForBrowserSignIn(pkce: Pkce, signal: AbortSignal): Pro
     return result.code;
   } finally {
     signal.removeEventListener("abort", onAbort);
-    unlisten();
+    unlisten?.();
   }
 }

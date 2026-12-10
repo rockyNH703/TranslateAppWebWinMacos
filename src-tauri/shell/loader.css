@@ -1,0 +1,163 @@
+/* The desktop loader in Verba's tokens (DESIGN_SYSTEM.md §2-§4, src/index.css), as plain CSS: nothing is loaded from
+   outside the app. The theme follows the system (the web app's own setting lives on its origin). */
+:root {
+  color-scheme: light dark;
+  --background: #ffffff;
+  --card: #ffffff;
+  --foreground: #000000;
+  --muted-foreground: #4d4d4d;
+  --outline: #000000;
+  --shadow-hard: #000000;
+  --brand: #da291c;
+  --brand-hover: #b3211a;
+  --highlight: #fbbf24;
+  --ring: #d97706;
+  --ease-snap: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0b0b0b;
+    --card: #161616;
+    --foreground: #fafafa;
+    --muted-foreground: #a3a3a3;
+    --outline: #e5e5e5;
+    --shadow-hard: #3a3a3a;
+    --ring: #fbbf24;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font: 16px/1.5 Lato, "Segoe UI", system-ui, sans-serif;
+}
+
+main {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 16px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand svg {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  box-shadow: 2px 2px 0 0 var(--highlight);
+}
+
+.name {
+  font-size: 1.375rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.opening {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.card {
+  width: 100%;
+  max-width: 448px;
+  padding: 20px;
+  background: var(--card);
+  border: 2px solid var(--outline);
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 0 var(--shadow-hard);
+}
+
+@media (min-width: 640px) {
+  .card {
+    padding: 32px;
+  }
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.card p {
+  margin: 8px 0 0;
+  color: var(--muted-foreground);
+}
+
+.retry-status {
+  min-height: 1.5em;
+  font-size: 0.875rem;
+}
+
+/* Stays in the page (a live region must exist before it speaks), but takes no room while silent. */
+.card .retry-status:empty {
+  min-height: 0;
+  margin: 0;
+}
+
+button {
+  width: 100%;
+  height: 48px;
+  margin-top: 24px;
+  border: 1.5px solid var(--outline);
+  border-radius: 6px;
+  background: var(--brand);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 0 var(--shadow-hard);
+  transition:
+    translate 150ms var(--ease-snap),
+    box-shadow 150ms var(--ease-snap),
+    background-color 150ms var(--ease-snap);
+}
+
+button:hover:not([aria-disabled="true"]) {
+  background: var(--brand-hover);
+}
+
+button:active:not([aria-disabled="true"]) {
+  translate: 1.5px 1.5px;
+  box-shadow: 1px 1px 0 0 var(--shadow-hard);
+}
+
+button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
+}
+
+button[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    translate: none !important;
+  }
+}

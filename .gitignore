@@ -49,3 +49,8 @@ apple_signin/
 google_auth_cred.txt
 *_cred.txt
 *_creds.txt
+
+# desktop shell: generated per build by scripts/desktop-build.mjs, and the copied installers
+src-tauri/tauri.build.json
+src-tauri/shell/config.js
+release/

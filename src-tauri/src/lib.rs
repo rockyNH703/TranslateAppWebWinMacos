@@ -1,8 +1,13 @@
-//! Native shell for Verba. The whole interface is the shared React app; this crate only adds what a desktop app
-//! needs: one instance, remembered window size and position, the native clipboard, and the macOS menu bar.
+//! Native shell for Verba: a window around the hosted Verba web app (shell.rs), plus what the web app can't do by
+//! itself: sign-in through the system browser (desktop_auth.rs), one instance, remembered window size and position,
+//! and the macOS menu bar.
 
+#[cfg(desktop)]
+mod desktop_auth;
 #[cfg(target_os = "macos")]
 mod menu;
+#[cfg(desktop)]
+mod shell;
 
 #[cfg(desktop)]
 use tauri::Manager;
@@ -22,15 +27,25 @@ pub fn run() {
             }
         }))
         // Saves and restores the window's size, position and maximised state between launches.
-        .plugin(tauri_plugin_window_state::Builder::default().build());
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Opens the browser sign-in page and every link that leaves the web app.
+        .plugin(tauri_plugin_opener::init())
+        .manage(desktop_auth::Listener::default())
+        // Callable only by the hosted frontend (the capability scripts/desktop-build.mjs generates); see build.rs.
+        .invoke_handler(tauri::generate_handler![
+            desktop_auth::desktop_auth_listen,
+            desktop_auth::desktop_auth_cancel,
+            shell::shell_info
+        ]);
 
     builder
-        .plugin(tauri_plugin_clipboard_manager::init())
-        .setup(|_app| {
+        .setup(|app| {
+            #[cfg(desktop)]
+            shell::open_main_window(app)?;
             // macOS expects an app menu (and an Edit menu for copy and paste in the webview). Windows apps no
             // longer show a menu bar; there the in-app shortcuts cover the same actions.
             #[cfg(target_os = "macos")]
-            menu::install(_app.handle())?;
+            menu::install(app.handle())?;
             Ok(())
         })
         .run(tauri::generate_context!())
