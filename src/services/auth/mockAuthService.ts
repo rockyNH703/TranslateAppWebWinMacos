@@ -48,7 +48,7 @@ function readSession(storage: TabStorage | null): AuthUser | null {
 
 /**
  * Demo-mode accounts for offline development and e2e tests: the same rules and error codes as the auth service, no
- * network, no email and no security check. Accounts live in memory; only the signed-in user is kept in the tab.
+ * network and no email. Accounts live in memory; only the signed-in user is kept in the tab.
  */
 export function createMockAuthService({ latencyMs = 250, storage = defaultStorage(), account }: MockAuthOptions = {}): AuthService {
   const accounts = new Map<string, DemoAccount>();
@@ -80,10 +80,6 @@ export function createMockAuthService({ latencyMs = 250, storage = defaultStorag
 
   return {
     kind: "demo",
-    async clientConfig() {
-      await wait();
-      return { turnstileSiteKey: "" };
-    },
     async getSession() {
       await wait();
       return session;

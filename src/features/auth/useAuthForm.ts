@@ -5,8 +5,6 @@ type FieldErrors<F extends string> = Partial<Record<F, string | null>>;
 interface SubmitPlan<F extends string> {
   /** Field problems found before sending; any non-empty one stops the request. */
   errors: FieldErrors<F>;
-  /** A form-level reason not to send yet (e.g. the security check), checked after the fields. */
-  precheck?: () => Promise<string | null>;
   send: () => Promise<void>;
   /** The message for a failed request, or null when the failure was handled (e.g. by navigating away). */
   describe: (error: unknown) => string | null;
@@ -31,11 +29,6 @@ export function useAuthForm<F extends string>() {
     if (Object.values(plan.errors).some(Boolean)) return;
     setPending(true);
     try {
-      const blocked = (await plan.precheck?.()) ?? null;
-      if (blocked) {
-        setFormError(blocked);
-        return;
-      }
       await plan.send();
     } catch (error) {
       setFormError(plan.describe(error));

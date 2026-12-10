@@ -11,7 +11,7 @@ describe("auth error messages", () => {
     ["sign-up", serverError(400, "PASSWORD_TOO_SHORT"), "Use at least 10 characters."],
     ["sign-up", serverError(400, "PASSWORD_TOO_LONG"), "Use at most 128 characters."],
     ["sign-in", serverError(401, "INVALID_EMAIL_OR_PASSWORD"), /That email and password don't match/],
-    ["sign-in", serverError(403, "MISSING_RESPONSE"), /The security check failed/],
+    ["sign-in", serverError(403, "MISSING_RESPONSE"), "Something went wrong. Try again."],
     ["delete", serverError(400, "INVALID_PASSWORD"), "That password isn't right."],
     ["reset", serverError(400, "INVALID_TOKEN"), /This reset link has expired/],
     ["sign-in", serverError(429, undefined, 1), "Too many attempts. Try again in 1 second."],
@@ -19,12 +19,12 @@ describe("auth error messages", () => {
     ["sign-in", serverError(503), /Something went wrong on our side/],
     ["sign-in", new AppError("network", "offline"), /Can't reach Verba/],
     ["sign-in", new Error("boom"), "Something went wrong. Try again."],
-  ] as const)("%s: %o", (context, error, expected) => {
-    expect(authErrorMessage(error, context)).toMatch(expected);
+  ] as const)("%s: %o", (_context, error, expected) => {
+    expect(authErrorMessage(error)).toMatch(expected);
   });
 
   it("never treats a prototype name from the server as a known code", () => {
-    expect(authErrorMessage(serverError(400, "constructor"), "sign-in")).toBe("Something went wrong. Try again.");
+    expect(authErrorMessage(serverError(400, "constructor"))).toBe("Something went wrong. Try again.");
   });
 });
 

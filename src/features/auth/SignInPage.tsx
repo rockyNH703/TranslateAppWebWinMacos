@@ -4,11 +4,10 @@ import { useServices } from "@/app/services";
 import { Button } from "@/components/ui/button";
 import { AUTH_LINK, AuthLayout, FormAlert, StatusNote } from "@/features/auth/AuthLayout";
 import { authErrorMessage, validateEmail, validatePassword } from "@/features/auth/authMessages";
-import { CaptchaSlot, Field, PasswordField } from "@/features/auth/fields";
+import { Field, PasswordField } from "@/features/auth/fields";
 import { useAuthForm } from "@/features/auth/useAuthForm";
 import { linkErrorFrom } from "@/features/auth/routes";
 import { type SessionNotice, useSessionStore } from "@/features/auth/sessionStore";
-import { useCaptcha } from "@/features/auth/useCaptcha";
 import { AppError, toAppError } from "@/services/errors";
 
 const NOTICES: Record<SessionNotice, string> = {
@@ -28,19 +27,13 @@ export default function SignInPage() {
   const [, navigate] = useLocation();
   const [password, setPassword] = useState("");
   const { formRef, errors, formError, pending, submit } = useAuthForm<"email" | "password">();
-  const { containerRef, siteKey, failed, check: captchaCheck, token: captchaToken, reset: resetCaptcha } = useCaptcha();
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     const email = String(new FormData(event.currentTarget).get("email") ?? "").trim();
     void submit(event, {
       errors: { email: validateEmail(email), password: validatePassword(password) },
-      precheck: captchaCheck,
       send: async () => {
-        try {
-          await auth.signIn({ email, password }, captchaToken());
-        } finally {
-          resetCaptcha();
-        }
+        await auth.signIn({ email, password });
         const user = await auth.getSession();
         if (!user) throw new AppError("permission-denied", "No session after sign-in.", { code: "SESSION_NOT_STORED" });
         useSessionStore.getState().signedIn(user); // the guard then opens the screen the user asked for
@@ -52,7 +45,7 @@ export default function SignInPage() {
           navigate("/check-email");
           return null;
         }
-        return authErrorMessage(error, "sign-in");
+        return authErrorMessage(error);
       },
     });
   };
@@ -87,7 +80,6 @@ export default function SignInPage() {
             </Link>
           }
         />
-        <CaptchaSlot containerRef={containerRef} siteKey={siteKey} failed={failed} />
         {formError && <FormAlert>{formError}</FormAlert>}
         <Button type="submit" variant="brand" size="lg" disabled={pending}>
           {pending ? "Signing in…" : "Sign in"}

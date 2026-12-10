@@ -1,7 +1,6 @@
 import { CircleAlertIcon, EyeIcon, EyeOffIcon } from "lucide-react";
-import { type ComponentProps, type ReactNode, type RefObject, useId, useState } from "react";
+import { type ComponentProps, type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { CAPTCHA_LOAD_FAILED } from "@/features/auth/useCaptcha";
 import { cn } from "@/lib/utils";
 
 interface FieldProps extends ComponentProps<"input"> {
@@ -72,22 +71,5 @@ export function PasswordField(props: Omit<FieldProps, "type" | "trailing">) {
         </Button>
       }
     />
-  );
-}
-
-interface CaptchaSlotProps {
-  containerRef: RefObject<HTMLDivElement | null>;
-  siteKey: string;
-  failed: boolean;
-}
-
-/** Where the Turnstile widget appears (nothing in demo mode, where no site key is configured). */
-export function CaptchaSlot({ containerRef, siteKey, failed }: CaptchaSlotProps) {
-  if (!siteKey) return null;
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div ref={containerRef} className="min-h-[65px]" />
-      {failed && <p className="text-sm font-bold text-destructive">{CAPTCHA_LOAD_FAILED}</p>}
-    </div>
   );
 }

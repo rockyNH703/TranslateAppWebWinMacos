@@ -45,7 +45,7 @@ export function DeleteAccountButton() {
       await auth.deleteUser(password);
       useSessionStore.getState().signedOut("deleted");
     } catch (failure) {
-      setError(authErrorMessage(failure, "delete"));
+      setError(authErrorMessage(failure));
       setPassword("");
       setPending(false);
       inputRef.current?.focus();

@@ -1,8 +1,6 @@
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/services/auth/types";
 import { toAppError } from "@/services/errors";
 
-export type AuthAction = "sign-in" | "sign-up" | "forgot" | "reset" | "delete" | "resend" | "verify";
-
 const NAME_MAX = 100;
 // One @, something on both sides, a dot in the domain: the server does the real check.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -21,16 +19,13 @@ const BY_CODE: Record<string, string> = {
   SESSION_NOT_STORED: "This browser blocked the sign-in cookie. Allow cookies for this site and try again.",
 };
 
-/** Actions that carry the Turnstile check: a 403 without a known code there means the check failed. */
-const CAPTCHA_ACTIONS: ReadonlySet<AuthAction> = new Set(["sign-in", "sign-up", "forgot"]);
-
 function waitText(seconds: number): string {
   if (seconds >= 90) return `${Math.ceil(seconds / 60)} minutes`;
   return `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
 }
 
 /** A specific, plain message for a failed account request. */
-export function authErrorMessage(error: unknown, action: AuthAction): string {
+export function authErrorMessage(error: unknown): string {
   const appError = toAppError(error);
   if (appError.code && Object.hasOwn(BY_CODE, appError.code)) return BY_CODE[appError.code];
   switch (appError.kind) {
@@ -45,7 +40,6 @@ export function authErrorMessage(error: unknown, action: AuthAction): string {
     case "server":
       return "Something went wrong on our side. Try again in a moment.";
   }
-  if (appError.status === 403 && CAPTCHA_ACTIONS.has(action)) return "The security check failed. Try again.";
   return "Something went wrong. Try again.";
 }
 

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/app/App";
 import { useSessionStore } from "@/features/auth/sessionStore";
+import { createLiveAuthService } from "@/services/auth/liveAuthService";
 import { AppError } from "@/services/errors";
 import { FakeBroadcastChannel, TEST_ACCOUNT, testAuth, testServices } from "@/test/render";
 
@@ -15,8 +16,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   at("/");
-  Reflect.deleteProperty(window, "turnstile");
-  document.querySelectorAll("script[src*='challenges.cloudflare.com']").forEach((script) => script.remove());
 });
 
 function renderSignedOut(path: string, auth = testAuth(false)) {
@@ -110,7 +109,7 @@ describe("Sign in", () => {
 
   it("sends an unconfirmed user to confirm their email, and lets them resend at once", async () => {
     const auth = testAuth(false);
-    await auth.signUp({ name: "Grace", email: "grace@example.com", password: "cobol-forever" }, "");
+    await auth.signUp({ name: "Grace", email: "grace@example.com", password: "cobol-forever" });
     const resend = vi.spyOn(auth, "sendVerificationEmail");
     renderSignedOut("/sign-in", auth);
     const user = userEvent.setup();
@@ -119,7 +118,7 @@ describe("Sign in", () => {
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("heading", { name: "Confirm your email", level: 1 })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Resend link" }));
-    expect(resend).toHaveBeenCalledWith("grace@example.com", "");
+    expect(resend).toHaveBeenCalledWith("grace@example.com");
     expect(await screen.findByText(/We sent a new link/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Resend link/ })).toBeDisabled();
   });
@@ -143,93 +142,36 @@ describe("Sign in", () => {
   });
 });
 
-describe("Security check (Turnstile)", () => {
-  function fakeTurnstile() {
-    const api = {
-      render: vi.fn((_el: HTMLElement, options: { callback: (token: string) => void }) => {
-        queueMicrotask(() => options.callback("turnstile-token"));
-        return "widget-1";
-      }),
-      reset: vi.fn(),
-      remove: vi.fn(),
-    };
-    Object.assign(window, { turnstile: api });
-    return api;
-  }
-
-  it("renders the widget with the site key, sends its token and resets it after the attempt", async () => {
-    const turnstile = fakeTurnstile();
-    const auth = testAuth(false);
-    vi.spyOn(auth, "clientConfig").mockResolvedValue({ turnstileSiteKey: "site-key" });
-    const signIn = vi.spyOn(auth, "signIn");
-    renderSignedOut("/sign-in", auth);
+describe("No captcha (owner decision 2026-12-10)", () => {
+  it("creates an account with only the auth requests: no client config, no captcha header, no widget", async () => {
+    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit = {}) => {
+      calls.push({ url, headers: (init.headers ?? {}) as Record<string, string> });
+      const body = url.endsWith("/get-session") ? null : { status: true };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as unknown as typeof fetch;
+    renderSignedOut("/sign-up", createLiveAuthService("https://app.test", fetchImpl));
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Email"), TEST_ACCOUNT.email);
-    await user.type(passwordInput(), "wrong-password");
-    expect(turnstile.render).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ sitekey: "site-key" }));
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("alert");
-    expect(signIn).toHaveBeenCalledWith({ email: TEST_ACCOUNT.email, password: "wrong-password" }, "turnstile-token");
-    expect(turnstile.reset).toHaveBeenCalledWith("widget-1");
-  });
-
-  it("protects Resend link on Check your email with the check too", async () => {
-    const turnstile = fakeTurnstile();
-    const auth = testAuth(false);
-    await auth.signUp({ name: "Grace", email: "grace@example.com", password: "cobol-forever" }, "");
-    vi.spyOn(auth, "clientConfig").mockResolvedValue({ turnstileSiteKey: "site-key" });
-    const resend = vi.spyOn(auth, "sendVerificationEmail");
-    renderSignedOut("/sign-in", auth);
-    const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Email"), "grace@example.com");
+    await user.type(await screen.findByLabelText("Name"), "Grace");
+    await user.type(screen.getByLabelText("Email"), "grace@example.com");
     await user.type(passwordInput(), "cobol-forever");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "Confirm your email", level: 1 });
-    await user.click(screen.getByRole("button", { name: "Resend link" }));
-    expect(resend).toHaveBeenCalledWith("grace@example.com", "turnstile-token");
-    expect(turnstile.reset).toHaveBeenCalledTimes(2); // after the sign-in attempt and after the resend
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("heading", { name: "Check your email", level: 1 })).toBeInTheDocument();
+    expect(calls.map((c) => c.url)).toEqual(["https://app.test/v1/auth/get-session", "https://app.test/v1/auth/sign-up/email"]);
+    expect(calls.flatMap((c) => Object.keys(c.headers)).filter((name) => /captcha/i.test(name))).toEqual([]);
+    expect(document.querySelector("script[src*='challenges.cloudflare.com'], iframe")).toBeNull();
   });
 
-  it("asks the user to finish the check before sending", async () => {
-    const turnstile = fakeTurnstile();
-    turnstile.render.mockImplementation(() => "widget-1"); // never solved
-    const auth = testAuth(false);
-    vi.spyOn(auth, "clientConfig").mockResolvedValue({ turnstileSiteKey: "site-key" });
-    const requestReset = vi.spyOn(auth, "requestPasswordReset");
-    renderSignedOut("/forgot-password", auth);
-    const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Email"), TEST_ACCOUNT.email);
-    await user.click(screen.getByRole("button", { name: "Send reset link" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Complete the security check/);
-    expect(requestReset).not.toHaveBeenCalled();
-  });
-
-  it("loads the Turnstile script only on the auth screens", async () => {
-    const auth = testAuth(true);
-    vi.spyOn(auth, "clientConfig").mockResolvedValue({ turnstileSiteKey: "site-key" });
-    at("/");
-    render(<App services={testServices({ auth })} />);
-    await screen.findByLabelText("Text to translate");
-    expect(document.querySelector("script[src*='challenges.cloudflare.com']")).toBeNull();
+  it.each(["/sign-in", "/sign-up", "/forgot-password"])("shows no security check on %s", async (path) => {
+    renderSignedOut(path);
+    await screen.findByLabelText("Email");
+    expect(screen.queryByText(/security check/i)).toBeNull();
+    expect(document.querySelector("script[src*='challenges.cloudflare.com'], iframe")).toBeNull();
   });
 });
 
 describe("Forgot and reset password", () => {
-  it("waits for the security-check settings instead of refusing a quick submit", async () => {
-    const auth = testAuth(false);
-    let answer: (config: { turnstileSiteKey: string }) => void = () => {};
-    vi.spyOn(auth, "clientConfig").mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    const requestReset = vi.spyOn(auth, "requestPasswordReset");
-    renderSignedOut("/forgot-password", auth);
-    const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Email"), "ada@example.com");
-    await user.click(screen.getByRole("button", { name: "Send reset link" }));
-    expect(screen.getByRole("button", { name: "Sending…" })).toBeDisabled();
-    await act(async () => answer({ turnstileSiteKey: "" }));
-    expect(await screen.findByText(/If an account exists for ada@example.com/)).toBeInTheDocument();
-    expect(requestReset).toHaveBeenCalledTimes(1);
-  });
-
   it("gives the same answer whether or not the account exists", async () => {
     const auth = renderSignedOut("/forgot-password");
     const requestReset = vi.spyOn(auth, "requestPasswordReset");
@@ -237,7 +179,7 @@ describe("Forgot and reset password", () => {
     await user.type(await screen.findByLabelText("Email"), "nobody@example.com");
     await user.click(screen.getByRole("button", { name: "Send reset link" }));
     expect(await screen.findByRole("status")).toHaveTextContent("If an account exists for nobody@example.com, we sent a link to reset its password.");
-    expect(requestReset).toHaveBeenCalledWith("nobody@example.com", "");
+    expect(requestReset).toHaveBeenCalledWith("nobody@example.com");
   });
 
   it("explains an invalid reset link and offers a new one", async () => {

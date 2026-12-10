@@ -80,16 +80,15 @@ a white icon (observed). Sizes and spacing are the same as before the theme chan
 | `Field` / `PasswordField` | bold label above (optional item on the label line, e.g. "Forgot password?"), 44px input with 2px `--input` border and amber focus ring, 16px text; hint and error under it, both in the input's accessible description; error in red with an icon and `aria-invalid` (red border). Password: show/hide toggle (`ghost` icon button, `aria-pressed`) inside the field |
 | `FormAlert` / `StatusNote` | form-level problem: 2px red outline, red icon, bold text, `role="alert"`; calm notice (signed out, link sent): muted tile with an info icon, `role="status"` |
 | Auth links | blue (`--select-text`), bold, underlined (never colour alone) |
-| `CaptchaSlot` | Cloudflare Turnstile widget (65px reserved, `flexible` size, `compact` under 300px), theme from the app; nothing in demo mode |
 | `DeleteAccountButton` | `destructive` button → AlertDialog with a password field (error stays in the dialog, focus returns to the field); confirm is `destructive`, both buttons disabled while deleting |
 
 ## 6. Screens and interaction patterns (web routes)
 | Route | Screen | Key interactions |
 |---|---|---|
-| `/sign-in` | Sign in | email, password (show/hide, "Forgot password?" on its label line), Turnstile, red Sign in; a status line says why the user is here (signed out, session ended, account deleted, signed out in another tab, password changed, expired link); returns to `?next=` (app paths only) |
-| `/sign-up` | Create your account | name, email, password (hint "At least 10 characters."), Turnstile, red Create account → `/check-email` |
-| `/check-email` | Check your email / Confirm your email | the address in bold, spam hint, Turnstile, outline "Resend link" (disabled with "in N s" for 60 s after each send; available at once when sent here by an unconfirmed sign-in); demo mode adds "Confirm email (demo)" |
-| `/forgot-password` | Reset your password | email, Turnstile, red Send reset link; afterwards the same status line for every address ("If an account exists for …") |
+| `/sign-in` | Sign in | email, password (show/hide, "Forgot password?" on its label line), red Sign in; a status line says why the user is here (signed out, session ended, account deleted, signed out in another tab, password changed, expired link); returns to `?next=` (app paths only) |
+| `/sign-up` | Create your account | name, email, password (hint "At least 10 characters."), red Create account → `/check-email` |
+| `/check-email` | Check your email / Confirm your email | the address in bold, spam hint, outline "Resend link" (disabled with "in N s" for 60 s after each send; available at once when sent here by an unconfirmed sign-in); demo mode adds "Confirm email (demo)" |
+| `/forgot-password` | Reset your password | email, red Send reset link; afterwards the same status line for every address ("If an account exists for …") |
 | `/reset-password` | Choose a new password / This link has expired | token read once and removed from the address bar; new password (show/hide, hint); success → Sign in with "Your password was changed"; invalid or missing token → "Request a new link" |
 | `/` | Translate | type → debounced live translation into the ink card; swap; language picker (filtered to gateway-supported languages in live mode); Listen/Copy; quick tiles (Conversation, Voice); Ctrl+Enter translates now |
 | `/voice` | Voice (live speech) | big ink mic button (pulses while listening); live transcript with partial words; the ink card appears with the first confirmed sentence and grows sentence by sentence in order (a pending sentence is a muted "…", a static vermilion-dot "LIVE" badge while listening or translating, no animation); a failed sentence keeps its source text with an inline Retry and a short alert line in the card; Listen/Copy appear once the translation is complete; the translation paragraph is a polite, non-atomic live region (new sentences only); waveform bars; clear error cards (mic denied, no device, busy, connection lost) |

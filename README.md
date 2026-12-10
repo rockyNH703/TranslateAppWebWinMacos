@@ -16,7 +16,9 @@ The translation backend exists but its API is not connected yet: the app runs on
 ## Features
 
 - **Accounts** (mandatory): sign in, create an account (email confirmation), forgot and reset password, sign out
-  (all tabs), delete account. Every screen needs a session; Cloudflare Turnstile protects the auth requests.
+  (all tabs), delete account. Every screen needs a session. No captcha: the auth service
+  protects accounts with per-IP rate limits, mandatory email verification and a global hourly cap on account emails
+  (sent through OllaStack Agent Mail).
 - **Translate**: language bar with swap, translate-while-typing (or a Translate button), character count, copy,
   listen, and clear loading, empty and error states.
 - **Languages**: searchable picker for 104 languages (English or native names, accent-insensitive), recent and

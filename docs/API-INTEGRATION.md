@@ -16,7 +16,7 @@ cookie) and the app exchanges that session for a short-lived account token for t
 
 | Capability | Gateway endpoint | App code |
 | --- | --- | --- |
-| Accounts: client config (Turnstile site key), sign-up, sign-in, confirmation resend, password reset, session, sign-out, delete | `/v1/auth/*` (cookie, `credentials: "include"`; `x-captcha-response` on sign-up, sign-in, resend and reset request) | `src/services/auth/liveAuthService.ts` |
+| Accounts: sign-up, sign-in, confirmation resend, password reset, session, sign-out, delete (no captcha; per-IP rate limits answer 429 with Retry-After) | `/v1/auth/*` (cookie, `credentials: "include"`) | `src/services/auth/liveAuthService.ts` |
 | Account token (5 min JWT, memory only, single flight, new one once on a gateway 401; a 401 here = signed out) | `GET /v1/auth/token` | `src/services/gateway/gateway.ts` |
 | Text translation | `POST /v1/translate` | `src/services/translation/liveTranslationService.ts` |
 | Supported languages (filters the picker) | `GET /v1/languages` | `src/features/languages/useSupportedLanguages.ts` |

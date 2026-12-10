@@ -17,23 +17,23 @@ function recordingFetch(answer: (url: string, init: RequestInit) => Response = (
 const header = (init: RequestInit, name: string) => (init.headers as Record<string, string> | undefined)?.[name];
 
 describe("live auth service", () => {
-  it("signs up with the captcha header, the session cookie and a return address of /", async () => {
+  it("signs up with the session cookie, no captcha header and a return address of /", async () => {
     const { calls, fetchImpl } = recordingFetch();
     const auth = createLiveAuthService("https://app.test", fetchImpl);
-    await auth.signUp({ name: "Ada", email: "ada@example.com", password: "long-enough-1" }, "captcha-token");
+    await auth.signUp({ name: "Ada", email: "ada@example.com", password: "long-enough-1" });
     expect(calls[0].url).toBe("https://app.test/v1/auth/sign-up/email");
     expect(calls[0].init.method).toBe("POST");
     expect(calls[0].init.credentials).toBe("include");
-    expect(header(calls[0].init, "x-captcha-response")).toBe("captcha-token");
+    expect(header(calls[0].init, "x-captcha-response")).toBeUndefined();
     expect(calls[0].body).toEqual({ name: "Ada", email: "ada@example.com", password: "long-enough-1", callbackURL: "/" });
   });
 
   it("sends the other account requests to the documented endpoints", async () => {
     const { calls, fetchImpl } = recordingFetch();
     const auth = createLiveAuthService("https://app.test", fetchImpl);
-    await auth.signIn({ email: "ada@example.com", password: "pw" }, "c1");
-    await auth.sendVerificationEmail("ada@example.com", "c3");
-    await auth.requestPasswordReset("ada@example.com", "c2");
+    await auth.signIn({ email: "ada@example.com", password: "pw" });
+    await auth.sendVerificationEmail("ada@example.com");
+    await auth.requestPasswordReset("ada@example.com");
     await auth.resetPassword("new-password-1", "reset-token");
     await auth.signOut();
     await auth.deleteUser("pw");
@@ -46,10 +46,7 @@ describe("live auth service", () => {
       ["/v1/auth/delete-user", { password: "pw" }],
     ]);
     expect(calls.every((c) => c.init.method === "POST" && c.init.credentials === "include")).toBe(true);
-    expect(header(calls[0].init, "x-captcha-response")).toBe("c1");
-    expect(header(calls[1].init, "x-captcha-response")).toBe("c3");
-    expect(header(calls[2].init, "x-captcha-response")).toBe("c2");
-    expect(header(calls[3].init, "x-captcha-response")).toBeUndefined();
+    expect(calls.filter((c) => header(c.init, "x-captcha-response") !== undefined)).toEqual([]);
   });
 
   it("reads the session: null when signed out, the user when signed in", async () => {
@@ -69,10 +66,9 @@ describe("live auth service", () => {
     await expect(createLiveAuthService("https://app.test", fetchImpl).getSession()).rejects.toMatchObject({ kind: "invalid-response" });
   });
 
-  it("reads the Turnstile site key", async () => {
-    const { calls, fetchImpl } = recordingFetch(() => json({ turnstileSiteKey: "0x4AAA" }));
-    expect(await createLiveAuthService("https://app.test", fetchImpl).clientConfig()).toEqual({ turnstileSiteKey: "0x4AAA" });
-    expect(calls[0].url).toBe("https://app.test/v1/auth/client-config");
+  it("has no client-config call: the auth service no longer serves it", () => {
+    expect("clientConfig" in createLiveAuthService("https://app.test")).toBe(false);
+    expect("clientConfig" in createMockAuthService({ latencyMs: 0, storage: null })).toBe(false);
   });
 
   it("keeps the server's error code and the wait it asks for", async () => {
@@ -82,8 +78,8 @@ describe("live auth service", () => {
         : json({ message: "Too many requests" }, 429, { "Retry-After": "42" }),
     );
     const auth = createLiveAuthService("https://app.test", fetchImpl);
-    await expect(auth.signIn({ email: "a@b.co", password: "x" }, "")).rejects.toMatchObject({ code: "EMAIL_NOT_VERIFIED", status: 403 });
-    await expect(auth.requestPasswordReset("a@b.co", "")).rejects.toMatchObject({ kind: "rate-limited", retryAfterSeconds: 42 });
+    await expect(auth.signIn({ email: "a@b.co", password: "x" })).rejects.toMatchObject({ code: "EMAIL_NOT_VERIFIED", status: 403 });
+    await expect(auth.requestPasswordReset("a@b.co")).rejects.toMatchObject({ kind: "rate-limited", retryAfterSeconds: 42 });
   });
 
   it("fails closed without a configured address", async () => {
@@ -96,9 +92,9 @@ describe("demo auth service", () => {
 
   it("walks the sign-up, verify, sign-out, sign-in and delete journey", async () => {
     const auth = createMockAuthService({ latencyMs: 0, storage: null });
-    await auth.signUp(account, "");
-    await expect(auth.signUp(account, "")).rejects.toMatchObject({ code: "USER_ALREADY_EXISTS", status: 422 });
-    await expect(auth.signIn(account, "")).rejects.toMatchObject({ code: "EMAIL_NOT_VERIFIED", status: 403 });
+    await auth.signUp(account);
+    await expect(auth.signUp(account)).rejects.toMatchObject({ code: "USER_ALREADY_EXISTS", status: 422 });
+    await expect(auth.signIn(account)).rejects.toMatchObject({ code: "EMAIL_NOT_VERIFIED", status: 403 });
     expect(await auth.getSession()).toBeNull();
 
     await auth.demoVerifyEmail?.(account.email);
@@ -106,26 +102,25 @@ describe("demo auth service", () => {
 
     await auth.signOut();
     expect(await auth.getSession()).toBeNull();
-    await expect(auth.signIn({ ...account, password: "wrong-password" }, "")).rejects.toMatchObject({ code: "INVALID_EMAIL_OR_PASSWORD", status: 401 });
-    await auth.signIn({ ...account, email: "ADA@example.com" }, "");
+    await expect(auth.signIn({ ...account, password: "wrong-password" })).rejects.toMatchObject({ code: "INVALID_EMAIL_OR_PASSWORD", status: 401 });
+    await auth.signIn({ ...account, email: "ADA@example.com" });
     expect(await auth.getSession()).not.toBeNull();
 
     await expect(auth.deleteUser("wrong-password")).rejects.toMatchObject({ code: "INVALID_PASSWORD" });
     await auth.deleteUser(account.password);
     expect(await auth.getSession()).toBeNull();
-    await expect(auth.signIn(account, "")).rejects.toMatchObject({ code: "INVALID_EMAIL_OR_PASSWORD" });
+    await expect(auth.signIn(account)).rejects.toMatchObject({ code: "INVALID_EMAIL_OR_PASSWORD" });
   });
 
   it("enforces the password length rules like the server", async () => {
     const auth = createMockAuthService({ latencyMs: 0, storage: null });
-    await expect(auth.signUp({ ...account, password: "short" }, "")).rejects.toMatchObject({ code: "PASSWORD_TOO_SHORT", status: 400 });
-    await expect(auth.signUp({ ...account, password: "x".repeat(129) }, "")).rejects.toMatchObject({ code: "PASSWORD_TOO_LONG" });
+    await expect(auth.signUp({ ...account, password: "short" })).rejects.toMatchObject({ code: "PASSWORD_TOO_SHORT", status: 400 });
+    await expect(auth.signUp({ ...account, password: "x".repeat(129) })).rejects.toMatchObject({ code: "PASSWORD_TOO_LONG" });
   });
 
-  it("needs no captcha and keeps only the signed-in user (never a password) in tab storage", async () => {
+  it("keeps only the signed-in user (never a password) in tab storage", async () => {
     const auth = createMockAuthService({ latencyMs: 0, storage: sessionStorage });
-    expect(await auth.clientConfig()).toEqual({ turnstileSiteKey: "" });
-    await auth.signUp(account, "");
+    await auth.signUp(account);
     await auth.demoVerifyEmail?.(account.email);
     expect(Object.values({ ...sessionStorage }).join("\n")).not.toContain(account.password);
     // A reload in the same tab keeps the demo session.

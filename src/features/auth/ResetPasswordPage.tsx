@@ -60,7 +60,7 @@ export default function ResetPasswordPage() {
           setExpired(true);
           return null;
         }
-        return authErrorMessage(error, "reset");
+        return authErrorMessage(error);
       },
     });
   };

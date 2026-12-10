@@ -1,5 +1,5 @@
 import { isNonEmptyString, isRecord } from "@/lib/persist";
-import type { AuthClientConfig, AuthService, AuthUser } from "@/services/auth/types";
+import type { AuthService, AuthUser } from "@/services/auth/types";
 import { AppError } from "@/services/errors";
 import { createHttpClient, type HttpRequest } from "@/services/http/httpClient";
 
@@ -15,14 +15,6 @@ function parseUser(data: unknown): AuthUser | null {
   return { id, name, email, emailVerified: emailVerified === true };
 }
 
-function parseConfig(data: unknown): AuthClientConfig {
-  if (!isRecord(data) || typeof data.turnstileSiteKey !== "string") throw new Error("not a client config");
-  return { turnstileSiteKey: data.turnstileSiteKey };
-}
-
-const captchaHeader = (captcha: string): Record<string, string> | undefined =>
-  captcha ? { "x-captcha-response": captcha } : undefined;
-
 /**
  * The auth service (Better Auth) at `<baseUrl>/v1/auth`. Every request carries the session cookie (`credentials:
  * "include"`); the app never reads it. A null `baseUrl` (live mode without a valid address) fails closed.
@@ -37,17 +29,15 @@ export function createLiveAuthService(baseUrl: string | null, fetchImpl?: typeof
     return http.request(request, parse);
   }
 
-  const post = (path: string, body: unknown, captcha = "") =>
-    send({ path, method: "POST", body, headers: captchaHeader(captcha) }, ignoreBody);
+  const post = (path: string, body: unknown) => send({ path, method: "POST", body }, ignoreBody);
 
   return {
     kind: "live",
-    clientConfig: () => send({ path: "/client-config" }, parseConfig),
     getSession: () => send({ path: "/get-session" }, parseUser),
-    signUp: ({ name, email, password }, captcha) => post("/sign-up/email", { name, email, password, callbackURL: "/" }, captcha),
-    signIn: ({ email, password }, captcha) => post("/sign-in/email", { email, password }, captcha),
-    sendVerificationEmail: (email, captcha) => post("/send-verification-email", { email, callbackURL: "/" }, captcha),
-    requestPasswordReset: (email, captcha) => post("/request-password-reset", { email, redirectTo: "/reset-password" }, captcha),
+    signUp: ({ name, email, password }) => post("/sign-up/email", { name, email, password, callbackURL: "/" }),
+    signIn: ({ email, password }) => post("/sign-in/email", { email, password }),
+    sendVerificationEmail: (email) => post("/send-verification-email", { email, callbackURL: "/" }),
+    requestPasswordReset: (email) => post("/request-password-reset", { email, redirectTo: "/reset-password" }),
     resetPassword: (newPassword, token) => post("/reset-password", { newPassword, token }),
     signOut: () => post("/sign-out", {}),
     deleteUser: (password) => post("/delete-user", { password }),
