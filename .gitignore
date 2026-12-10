@@ -46,3 +46,6 @@ secrets/
 google_oauth.txt
 apple_signin/
 *.p8
+google_auth_cred.txt
+*_cred.txt
+*_creds.txt
