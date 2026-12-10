@@ -48,6 +48,13 @@ export interface LinkedAccount {
   providerId: string;
 }
 
+/** What /desktop-sign-in hands to the auth service: the desktop app's loopback port, PKCE challenge and state. */
+export interface DesktopHandoffRequest {
+  challenge: string;
+  state: string;
+  port: number;
+}
+
 /** Password rules of the auth service (Better Auth: minPasswordLength 10, maxPasswordLength 128). */
 export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 128;
@@ -96,6 +103,13 @@ export interface AuthService {
   /** Starts a Google / Apple sign-in that returns to `next` (an app path); resolves with the address to open. */
   signInSocial(provider: SocialProvider, next: string): Promise<string>;
   listAccounts(): Promise<LinkedAccount[]>;
+  /**
+   * In the browser, signed in: issues a one-time code for the desktop app bound to its challenge and resolves with the
+   * app's loopback callback address (`http://127.0.0.1:<port>/callback?code=…&state=…`). 401 when signed out.
+   */
+  desktopHandoff(request: DesktopHandoffRequest): Promise<string>;
+  /** Live only: in the desktop app, trades that code and its PKCE verifier for a session (the cookie is set). */
+  exchangeDesktopCode?(code: string, verifier: string): Promise<void>;
   /** Demo mode only: stands in for the link in the confirmation email (confirms the address and signs in). */
   demoVerifyEmail?(email: string): Promise<void>;
 }

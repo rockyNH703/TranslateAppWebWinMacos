@@ -2,6 +2,7 @@ import { CircleAlertIcon, InfoIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId } from "react";
 import { BrandMark } from "@/components/BrandMark";
 import { DemoNotice } from "@/components/DemoNotice";
+import { UpdateNotice } from "@/components/UpdateNotice";
 import { APP_NAME } from "@/config/env";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +29,7 @@ export function AuthLayout({ title, description, children, footer }: AuthLayoutP
         <DemoNotice />
       </header>
       <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 pt-4 pb-10 outline-none sm:px-0 sm:pb-14">
+        <UpdateNotice className="mb-4" />
         <section aria-labelledby={headingId} className="rounded-card border-2 border-outline bg-card p-5 shadow-card sm:p-8">
           <h1 id={headingId} className="font-heading text-[1.75rem] leading-tight font-black tracking-[-0.02em] text-balance">
             {title}

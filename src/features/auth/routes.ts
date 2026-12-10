@@ -23,7 +23,10 @@ export function signInPathFor(path: string, search: string): string {
   return query ? `${SIGN_IN_PATH}?${query}` : SIGN_IN_PATH;
 }
 
-/** The `next` screen after sign-in: a path inside this app only (never "//other.site" or an auth screen). */
+/**
+ * The `next` screen after sign-in: a path inside this app only (never "//other.site" or an auth screen), with its
+ * query (the desktop sign-in page carries its port, challenge and state there).
+ */
 export function safeNext(search: string): string {
   const next = new URLSearchParams(search).get("next");
   if (!next?.startsWith("/") || next.startsWith("//") || next.includes("\\")) return "/";
@@ -31,7 +34,7 @@ export function safeNext(search: string): string {
     const url = new URL(next, PLACEHOLDER_ORIGIN);
     // "/.//x" normalises to the path "//x", which the router would treat as another site.
     if (url.origin !== PLACEHOLDER_ORIGIN || url.pathname.startsWith("//") || isAuthPath(url.pathname)) return "/";
-    return url.pathname;
+    return `${url.pathname}${url.search}`;
   } catch {
     return "/";
   }

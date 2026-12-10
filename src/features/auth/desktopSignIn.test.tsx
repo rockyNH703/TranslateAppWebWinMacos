@@ -5,7 +5,7 @@ import { App } from "@/app/App";
 import { desktopHandoffFrom, goToDesktopApp } from "@/features/auth/desktopHandoff";
 import { startSocialRedirect } from "@/features/auth/socialRedirect";
 import { useSessionStore } from "@/features/auth/sessionStore";
-import { waitForBrowserSignIn } from "@/platform/desktopAuth";
+import { confirmationCode, waitForBrowserSignIn } from "@/platform/desktopAuth";
 import { shellStatus } from "@/platform/shell";
 import { createMockAuthService } from "@/services/auth/mockAuthService";
 import type { AuthService } from "@/services/auth/types";
@@ -111,6 +111,10 @@ describe("/desktop-sign-in (web page)", () => {
     renderAt(`/desktop-sign-in${QUERY}`, auth);
     expect(await screen.findByRole("heading", { name: "Sign in to Verba for Windows" })).toBeInTheDocument();
     expect(screen.getByText(TEST_ACCOUNT.email)).toBeInTheDocument();
+    // The confirmation code the app shows for this challenge; nothing happens before a real click.
+    expect(await screen.findByText("BUU-ZWH")).toBeVisible();
+    expect(screen.getByText("Continue only if Verba for Windows shows this code.")).toBeVisible();
+    expect(handoff).not.toHaveBeenCalled();
     await userEvent.setup().click(screen.getByRole("button", { name: "Continue" }));
     expect(handoff).toHaveBeenCalledWith({ port: 49152, challenge: CHALLENGE, state: STATE });
     await waitFor(() => expect(goToDesktopApp).toHaveBeenCalledWith(expect.stringMatching(/^http:\/\/127\.0\.0\.1:49152\/callback\?/)));
@@ -162,18 +166,21 @@ describe("Continue with Google in the desktop app", () => {
   });
 
   it("signs in through the system browser instead of leaving the app", async () => {
-    let finish: (value: { code: string; verifier: string }) => void = () => undefined;
+    let finish: (code: string) => void = () => undefined;
     vi.mocked(waitForBrowserSignIn).mockReturnValue(new Promise((resolve) => (finish = resolve)));
     const auth = desktopAuth();
     const social = vi.spyOn(auth, "signInSocial");
     renderAt("/sign-in", auth);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Continue with Google" }));
-    expect(screen.getByText(/Continue in your browser/)).toBeVisible();
+    expect(await screen.findByText(/Continue in your browser/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Continue with Google" })).toHaveAttribute("aria-disabled", "true");
+    // The same code the browser page derives from the challenge it was given.
+    const pkce = vi.mocked(waitForBrowserSignIn).mock.calls[0][0];
+    expect(await screen.findByText(`Confirmation code ${await confirmationCode(pkce.challenge)}`)).toBeVisible();
 
-    finish({ code: "one-time-code", verifier: "v".repeat(64) });
-    await waitFor(() => expect(auth.exchangeDesktopCode).toHaveBeenCalledWith("one-time-code", "v".repeat(64)));
+    finish("one-time-code");
+    await waitFor(() => expect(auth.exchangeDesktopCode).toHaveBeenCalledWith("one-time-code", pkce.verifier));
     await waitFor(() => expect(useSessionStore.getState().status).toBe("signed-in"));
     expect(social).not.toHaveBeenCalled();
     expect(startSocialRedirect).not.toHaveBeenCalled();
@@ -181,7 +188,7 @@ describe("Continue with Google in the desktop app", () => {
 
   it("stops waiting when the user cancels", async () => {
     vi.mocked(waitForBrowserSignIn).mockImplementation(
-      (signal) => new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new AppError("aborted", "cancelled")))),
+      (_pkce, signal) => new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new AppError("aborted", "cancelled")))),
     );
     renderAt("/sign-in", desktopAuth());
     const user = userEvent.setup();
@@ -204,7 +211,7 @@ describe("Continue with Google in the desktop app", () => {
   });
 
   it("treats an expired or used code as an unfinished sign-in", async () => {
-    vi.mocked(waitForBrowserSignIn).mockResolvedValue({ code: "c", verifier: "v" });
+    vi.mocked(waitForBrowserSignIn).mockResolvedValue("c");
     const auth = desktopAuth();
     auth.exchangeDesktopCode.mockRejectedValue(new AppError("invalid-request", "x", { status: 400, code: "INVALID_CODE" }));
     renderAt("/sign-in", auth);

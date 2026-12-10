@@ -6,10 +6,12 @@ import { AUTH_LINK, AuthLayout, FormAlert, StatusNote } from "@/features/auth/Au
 import { authErrorMessage, validateEmail, validatePassword } from "@/features/auth/authMessages";
 import { Field, PasswordField } from "@/features/auth/fields";
 import { useAuthForm } from "@/features/auth/useAuthForm";
-import { linkErrorFrom, nextQuery, socialErrorFrom } from "@/features/auth/routes";
+import { isDesktopSignInNext } from "@/features/auth/desktopHandoff";
+import { linkErrorFrom, nextQuery, safeNext, socialErrorFrom } from "@/features/auth/routes";
 import { SocialSignIn } from "@/features/auth/SocialSignIn";
 import { rememberedProviderName } from "@/features/auth/socialRedirect";
 import { type SessionNotice, useSessionStore } from "@/features/auth/sessionStore";
+import { DESKTOP_APP_NAME } from "@/platform/platform";
 import { AppError, toAppError } from "@/services/errors";
 
 const NOTICES: Record<SessionNotice, string> = {
@@ -65,7 +67,9 @@ export default function SignInPage() {
       ? LINK_EXPIRED
       : notice
         ? NOTICES[notice]
-        : null;
+        : isDesktopSignInNext(safeNext(search))
+          ? `Sign in to continue to ${DESKTOP_APP_NAME}.`
+          : null;
   return (
     <AuthLayout
       title="Sign in"

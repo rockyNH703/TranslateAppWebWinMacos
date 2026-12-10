@@ -7,6 +7,7 @@ import { DemoNotice } from "@/components/DemoNotice";
 import { Sidebar } from "@/components/Sidebar";
 import { TabBar } from "@/components/TabBar";
 import { Button } from "@/components/ui/button";
+import { UpdateNotice } from "@/components/UpdateNotice";
 import { useGlobalShortcuts } from "@/features/shortcuts/useGlobalShortcuts";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -47,6 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             You're offline. Translating needs a connection; Verba carries on when you're back online.
           </p>
         )}
+        <UpdateNotice className="mx-5 mt-4 md:mx-8" />
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1120px] flex-1 px-5 pt-5 pb-28 outline-none md:px-8 md:pt-8 md:pb-10">
           {children}
         </main>

@@ -47,6 +47,12 @@ function parseAccounts(data: unknown): LinkedAccount[] {
   });
 }
 
+/** The desktop app's loopback address; the /desktop-sign-in page checks the port and path before following it. */
+function parseRedirect(data: unknown): string {
+  if (!isRecord(data) || typeof data.redirect !== "string") throw new Error("not a redirect");
+  return data.redirect;
+}
+
 function parseUser(data: unknown): AuthUser | null {
   if (data === null) return null;
   if (!isRecord(data) || !isRecord(data.user)) throw new Error("not a session");
@@ -114,5 +120,7 @@ export function createLiveAuthService(baseUrl: string | null, fetchImpl?: typeof
         parseSocial,
       ),
     listAccounts: () => send({ path: "/list-accounts" }, parseAccounts),
+    desktopHandoff: (request) => send({ path: "/desktop/handoff", method: "POST", body: request }, parseRedirect),
+    exchangeDesktopCode: (code, verifier) => post("/desktop/exchange", { code, verifier }),
   };
 }

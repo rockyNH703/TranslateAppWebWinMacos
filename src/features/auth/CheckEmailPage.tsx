@@ -5,9 +5,11 @@ import { Button } from "@/components/ui/button";
 import { AUTH_LINK, AuthLayout, FormAlert, StatusNote } from "@/features/auth/AuthLayout";
 import { authErrorMessage } from "@/features/auth/authMessages";
 import { useSessionStore } from "@/features/auth/sessionStore";
+import { isDesktop } from "@/platform/platform";
 
 /** One confirmation email a minute: the server rate-limits sends anyway, and the link needs time to arrive. */
 const RESEND_COOLDOWN_MS = 60_000;
+const AFTER_CONFIRMING = "After you confirm, come back and sign in here.";
 
 function useSecondsUntil(until: number): number {
   const [now, setNow] = useState(() => Date.now());
@@ -79,13 +81,27 @@ export default function CheckEmailPage() {
     </>
   );
 
+  // Desktop: the emailed link opens (and signs in) in the browser, so the app asks to sign in here afterwards.
+  const desktop = isDesktop();
+  const signInHere = desktop && (
+    <Button asChild variant="brand" size="lg">
+      <Link href="/sign-in">Sign in</Link>
+    </Button>
+  );
+
   if (!email) {
     return (
       <AuthLayout
         title="Check your email"
-        description="Open the link we sent to confirm your address. It signs you in."
+        description={
+          desktop
+            ? `Open the link we sent to confirm your address. ${AFTER_CONFIRMING}`
+            : "Open the link we sent to confirm your address. It signs you in."
+        }
         footer={footer}
-      />
+      >
+        {signInHere}
+      </AuthLayout>
     );
   }
 
@@ -96,18 +112,20 @@ export default function CheckEmailPage() {
         <p>
           {unverified ? "Confirm your address to sign in. Open the link we sent to " : "We sent a link to "}
           <strong className="font-bold break-all text-foreground">{email}</strong>
-          {unverified ? ", or get a new one." : ". Open it to confirm your address; it signs you in."}
+          {unverified ? ", or get a new one." : desktop ? ". Open it to confirm your address." : ". Open it to confirm your address; it signs you in."}
         </p>
       }
       footer={footer}
     >
       <div className="flex flex-col gap-4">
+        {desktop && <p className="text-sm">The link opens in your browser. {AFTER_CONFIRMING}</p>}
         <p className="text-sm text-muted-foreground">No email after a few minutes? Check your spam folder, then send a new link.</p>
         <StatusNote>{sent}</StatusNote>
         {error && <FormAlert>{error}</FormAlert>}
         <Button type="button" variant="outline" size="lg" onClick={() => void resend()} disabled={wait > 0 || pending !== null}>
           {pending === "resend" ? "Sending…" : wait > 0 ? `Resend link in ${wait} s` : "Resend link"}
         </Button>
+        {signInHere}
         {auth.demoVerifyEmail && (
           <Button type="button" variant="secondary" size="lg" onClick={() => void demoVerify()} disabled={pending !== null}>
             Confirm email (demo)

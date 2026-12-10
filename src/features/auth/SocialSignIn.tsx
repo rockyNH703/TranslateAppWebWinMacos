@@ -1,13 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearch } from "wouter";
 import { useServices } from "@/app/services";
 import { Button } from "@/components/ui/button";
 import { FormAlert, StatusNote } from "@/features/auth/AuthLayout";
 import { authErrorMessage } from "@/features/auth/authMessages";
 import { safeNext } from "@/features/auth/routes";
+import { useSessionStore } from "@/features/auth/sessionStore";
 import { PROVIDER_NAMES, startSocialRedirect } from "@/features/auth/socialRedirect";
+import { useShellStatus } from "@/hooks/useShellStatus";
+import { confirmationCode, createPkce, waitForBrowserSignIn } from "@/platform/desktopAuth";
+import { isDesktop } from "@/platform/platform";
 import type { SocialProvider } from "@/services/auth/types";
+import { AppError, toAppError } from "@/services/errors";
 
 const PROVIDERS_KEY = ["auth", "providers"] as const;
 
@@ -38,9 +43,26 @@ const STYLE: Record<SocialProvider, string> = {
   apple: "tactile bg-black text-white hover:bg-[#262626] dark:bg-white dark:text-black dark:hover:bg-[#f2f2f2]",
 };
 
+const UNFINISHED = "Sign-in in your browser didn't finish. Try again.";
+const BROWSER_MESSAGES: Record<string, string> = {
+  BROWSER_TIMEOUT: "Sign-in in your browser timed out. Try again.",
+  BROWSER_SIGN_IN_FAILED: UNFINISHED,
+  // From the exchange: the code expired, was used, or the browser's session ended meanwhile.
+  INVALID_CODE: UNFINISHED,
+  BROWSER_UNAVAILABLE: "Verba couldn't open your browser. Try again.",
+};
+
+/** What went wrong with a sign-in in the system browser; null when the user cancelled it. */
+function browserMessage(failure: unknown): string | null {
+  const { kind, code } = toAppError(failure);
+  if (kind === "aborted") return null;
+  return code && Object.hasOwn(BROWSER_MESSAGES, code) ? BROWSER_MESSAGES[code] : authErrorMessage(failure);
+}
+
 /**
  * "Continue with Google / Apple" above an "or" divider, only for the providers the auth service has set up (none: the
- * block is not rendered at all). Returns to the screen the user asked for (`?next`).
+ * block is not rendered at all). Returns to the screen the user asked for (`?next`). In the desktop app the webview
+ * never visits the provider: sign-in happens in the system browser and comes back as a one-time code.
  */
 export function SocialSignIn() {
   const { auth } = useServices();
@@ -49,13 +71,42 @@ export function SocialSignIn() {
   const [error, setError] = useState<string | null>(null);
   // Asked once per page load; a failure simply shows no buttons (email sign-in still works).
   const providers = useQuery({ queryKey: PROVIDERS_KEY, queryFn: () => auth.getProviders(), staleTime: Infinity, retry: false });
+  const viaBrowser = isDesktop() && auth.exchangeDesktopCode !== undefined;
+  const shell = useShellStatus();
+  const [listenerMissing, setListenerMissing] = useState(false);
+  const needsUpdate = viaBrowser && (listenerMissing || shell === "outdated");
+  const [confirmation, setConfirmation] = useState<string | null>(null);
+  const browser = useRef<AbortController | null>(null);
+  useEffect(() => () => browser.current?.abort(), []);
   const offered = (["google", "apple"] as const).filter((provider) => providers.data?.[provider]);
   if (offered.length === 0) return null;
 
+  const signInInBrowser = async () => {
+    const controller = new AbortController();
+    browser.current = controller;
+    try {
+      const pkce = await createPkce();
+      setConfirmation(await confirmationCode(pkce.challenge));
+      const code = await waitForBrowserSignIn(pkce, controller.signal);
+      await auth.exchangeDesktopCode?.(code, pkce.verifier);
+      const user = await auth.getSession();
+      if (!user) throw new AppError("permission-denied", "No session after sign-in.", { code: "SESSION_NOT_STORED" });
+      useSessionStore.getState().signedIn(user); // the guard then opens the screen the user asked for
+    } catch (failure) {
+      if (toAppError(failure).code === "SHELL_OUTDATED") setListenerMissing(true);
+      else setError(browserMessage(failure));
+      setConfirmation(null);
+      setPending(null);
+    } finally {
+      if (browser.current === controller) browser.current = null;
+    }
+  };
+
   const start = async (provider: SocialProvider) => {
-    if (pending) return;
+    if (pending || needsUpdate) return;
     setPending(provider);
     setError(null);
+    if (viaBrowser) return signInInBrowser();
     try {
       startSocialRedirect(provider, await auth.signInSocial(provider, next));
     } catch (failure) {
@@ -63,6 +114,16 @@ export function SocialSignIn() {
       setPending(null);
     }
   };
+
+  const name = pending ? PROVIDER_NAMES[pending] : "";
+  const status = !pending ? null : viaBrowser ? (
+    <>
+      Continue in your browser… Verba signs you in here when you're done.
+      {confirmation && <span className="mt-1 block font-bold">Confirmation code {confirmation}</span>}
+    </>
+  ) : (
+    `Opening ${name}…`
+  );
 
   return (
     <div className="mb-6 flex flex-col gap-3">
@@ -73,15 +134,21 @@ export function SocialSignIn() {
           size="lg"
           className={STYLE[provider]}
           // aria-disabled, not disabled: focus stays on the button while the provider's page opens.
-          aria-disabled={pending !== null}
+          aria-disabled={pending !== null || needsUpdate}
           onClick={() => void start(provider)}
         >
           {provider === "google" ? <GoogleMark /> : <AppleMark />}
-          Continue with {PROVIDER_NAMES[provider]}
+          {needsUpdate ? `Update the app to use ${PROVIDER_NAMES[provider]} sign-in` : `Continue with ${PROVIDER_NAMES[provider]}`}
         </Button>
       ))}
       {error && <FormAlert>{error}</FormAlert>}
-      <StatusNote className="sr-only">{pending ? `Opening ${PROVIDER_NAMES[pending]}…` : null}</StatusNote>
+      {/* The desktop's wait is visible (the browser is another window); the web's "Opening…" is for screen readers. */}
+      <StatusNote className={viaBrowser ? undefined : "sr-only"}>{status}</StatusNote>
+      {viaBrowser && pending && (
+        <Button type="button" variant="outline" size="lg" onClick={() => browser.current?.abort()}>
+          Cancel
+        </Button>
+      )}
       <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
         <span aria-hidden="true" className="h-px flex-1 bg-border" />
         or

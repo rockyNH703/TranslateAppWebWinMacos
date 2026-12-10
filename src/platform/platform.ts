@@ -15,6 +15,8 @@ export function detectOs(userAgent: string = typeof navigator === "undefined" ? 
 
 export const runtime: Runtime = isDesktop() ? "desktop" : "web";
 export const os: OsFamily = detectOs();
+/** The desktop app as people know it on this computer (the web page that hands it a sign-in runs on the same one). */
+export const DESKTOP_APP_NAME = os === "macos" ? "Verba for Mac" : "Verba for Windows";
 
 /** The primary modifier: Cmd on macOS, Ctrl elsewhere. */
 export function modifierLabel(family: OsFamily = os): string {
