@@ -14,7 +14,11 @@ export type ShellStatus = "web" | "current" | "outdated";
 
 /** Compares dotted numeric versions ("0.10.0" > "0.2.0"); anything unreadable counts as older. */
 export function compareVersions(a: string, b: string): number {
-  const parse = (value: string) => (/^\d+(\.\d+)*$/.test(value) ? value.split(".").map(Number) : null);
+  // A "-label" after the numbers (the Android debug build's "0.1.0-debug") names the build, not an older version.
+  const parse = (value: string) => {
+    const numbers = value.replace(/-[0-9A-Za-z.-]+$/, "");
+    return /^\d+(\.\d+)*$/.test(numbers) ? numbers.split(".").map(Number) : null;
+  };
   const left = parse(a);
   const right = parse(b);
   if (!left || !right) return left ? 1 : -1;

@@ -19,6 +19,9 @@ describe("desktop shell compatibility", () => {
     expect(compareVersions("0.1.9", "0.2.0")).toBeLessThan(0);
     expect(compareVersions("1.0", "0.9.9")).toBeGreaterThan(0);
     expect(compareVersions("not-a-version", "0.2.0")).toBeLessThan(0);
+    // The Android debug build reports "0.1.0-debug": a build label, not an older version.
+    expect(compareVersions("0.1.0-debug", "0.1.0")).toBe(0);
+    expect(compareVersions("0.0.9-debug", "0.1.0")).toBeLessThan(0);
   });
 
   it("is the web outside the desktop app, without asking any native code", async () => {
