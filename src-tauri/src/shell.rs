@@ -164,38 +164,58 @@ pub(crate) fn error_page(failed: &Url, attempt: u32) -> Url {
     page
 }
 
-/// Windows: `WebView2` would show its own error page; the window goes to Verba's instead (see `error_page`).
+/// Windows: `WebView2` would show its own error page; the window goes to Verba's instead (see `error_page`). Only for
+/// a navigation to the web app itself, judged by that navigation's own address: a navigation the guard cancels (another
+/// site) also ends "unsuccessful" while the window still shows the web app.
 #[cfg(windows)]
 fn show_own_page_on_load_failure(window: &tauri::WebviewWindow, frontend: Url) -> tauri::Result<()> {
+    use std::collections::HashMap;
     use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::{Arc, Mutex, PoisonError};
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2NavigationCompletedEventArgs2, COREWEBVIEW2_WEB_ERROR_STATUS,
         COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED,
     };
-    use webview2_com::{take_pwstr, NavigationCompletedEventHandler};
+    use webview2_com::{take_pwstr, NavigationCompletedEventHandler, NavigationStartingEventHandler};
     use windows_core::{Interface, BOOL, PWSTR};
 
+    // Navigations to the web app still under way: navigation id -> address.
+    let pending: Arc<Mutex<HashMap<u64, Url>>> = Arc::default();
+    let started = Arc::clone(&pending);
     let target = window.clone();
     let failures = AtomicU32::new(0);
+    // Created on the webview's own thread (COM handlers are not Send).
     window.with_webview(move |platform| {
-        let handler = NavigationCompletedEventHandler::create(Box::new(move |webview, args| {
-            let (Some(webview), Some(args)) = (webview, args) else { return Ok(()) };
-            let (mut success, mut status) = (BOOL::default(), COREWEBVIEW2_WEB_ERROR_STATUS::default());
-            let mut source = PWSTR::null();
+        let starting = NavigationStartingEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let (mut id, mut uri) = (0u64, PWSTR::null());
             // SAFETY: WebView2 COM calls on live objects handed to this callback, with valid out-pointers.
+            unsafe {
+                args.NavigationId(&raw mut id)?;
+                args.Uri(&raw mut uri)?;
+            }
+            // A redirect keeps the id: a web-app page redirecting elsewhere is no longer the web app's navigation.
+            let mut pending = started.lock().unwrap_or_else(PoisonError::into_inner);
+            match Url::parse(&take_pwstr(uri)) {
+                Ok(url) if url.origin() == frontend.origin() => pending.insert(id, url),
+                _ => pending.remove(&id),
+            };
+            Ok(())
+        }));
+        let completed = NavigationCompletedEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let (mut id, mut success, mut status) = (0u64, BOOL::default(), COREWEBVIEW2_WEB_ERROR_STATUS::default());
+            // SAFETY: as above.
             let http_status = unsafe {
+                args.NavigationId(&raw mut id)?;
                 args.IsSuccess(&raw mut success)?;
                 args.WebErrorStatus(&raw mut status)?;
-                webview.Source(&raw mut source)?;
                 args.cast::<ICoreWebView2NavigationCompletedEventArgs2>().map_or(0, |args| {
                     let mut code = 0;
                     args.HttpStatusCode(&raw mut code).map_or(0, |()| code)
                 })
             };
-            let Ok(page) = Url::parse(&take_pwstr(source)) else { return Ok(()) };
-            if page.origin() != frontend.origin() {
-                return Ok(());
-            }
+            let Some(page) = pending.lock().unwrap_or_else(PoisonError::into_inner).remove(&id) else { return Ok(()) };
             let cancelled = status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED;
             if load_failed(success.as_bool(), cancelled, http_status) {
                 let attempt = failures.fetch_add(1, Ordering::SeqCst) + 1;
@@ -207,9 +227,14 @@ fn show_own_page_on_load_failure(window: &tauri::WebviewWindow, frontend: Url) -
             }
             Ok(())
         }));
-        let mut token = 0;
-        // SAFETY: registering a handler on the window's own WebView2, on the thread that owns it.
-        let added = unsafe { platform.controller().CoreWebView2().and_then(|core| core.add_NavigationCompleted(&handler, &raw mut token)) };
+        let (mut first, mut second) = (0, 0);
+        // SAFETY: registering handlers on the window's own WebView2, on the thread that owns it.
+        let added = unsafe {
+            platform.controller().CoreWebView2().and_then(|core| {
+                core.add_NavigationStarting(&starting, &raw mut first)?;
+                core.add_NavigationCompleted(&completed, &raw mut second)
+            })
+        };
         if let Err(error) = added {
             eprintln!("Verba couldn't watch page loads: {error}");
         }
