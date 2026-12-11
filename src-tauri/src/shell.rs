@@ -70,11 +70,12 @@ pub(crate) fn open_main_window(app: &App) -> Result<(), Box<dyn std::error::Erro
         .cloned()
         .ok_or("tauri.conf.json has no main window")?;
     let frontend = frontend_url(app);
+    let guarded = frontend.clone();
     let dev = tauri::is_dev();
     let navigating = app.handle().clone();
     let opening = app.handle().clone();
-    WebviewWindowBuilder::from_config(app, &config)?
-        .on_navigation(move |url| match classify(url, frontend.as_ref(), dev) {
+    let window = WebviewWindowBuilder::from_config(app, &config)?
+        .on_navigation(move |url| match classify(url, guarded.as_ref(), dev) {
             Navigation::Allow => true,
             Navigation::External => {
                 open_in_browser(&navigating, url);
@@ -90,7 +91,79 @@ pub(crate) fn open_main_window(app: &App) -> Result<(), Box<dyn std::error::Erro
             NewWindowResponse::Deny
         })
         .build()?;
+    #[cfg(windows)]
+    if let Some(frontend) = frontend {
+        show_own_page_on_load_failure(&window, frontend)?;
+    }
+    #[cfg(not(windows))]
+    let _ = (window, frontend);
     Ok(())
+}
+
+/// True when a page of the web app did not load: no network, DNS, TLS, the tunnel or the server down (HTTP 5xx).
+/// Not for a navigation the app cancelled (the guard above, a newer navigation) nor for the server's own 4xx page.
+pub(crate) fn load_failed(success: bool, cancelled: bool, http_status: i32) -> bool {
+    http_status >= 500 || (!success && !cancelled && !(400..500).contains(&http_status))
+}
+
+/// The bundled loader as Verba's error page: it says what is wrong, keeps retrying, and then returns to `failed`
+/// (`retry`); `attempt` (consecutive failures) sets how long it waits before the first retry.
+pub(crate) fn error_page(failed: &Url, attempt: u32) -> Url {
+    let mut page = Url::parse("http://tauri.localhost/index.html").expect("constant URL");
+    page.query_pairs_mut().append_pair("retry", failed.as_str()).append_pair("attempt", &attempt.to_string());
+    page
+}
+
+/// Windows: `WebView2` would show its own error page; the window goes to Verba's instead (see `error_page`).
+#[cfg(windows)]
+fn show_own_page_on_load_failure(window: &tauri::WebviewWindow, frontend: Url) -> tauri::Result<()> {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2NavigationCompletedEventArgs2, COREWEBVIEW2_WEB_ERROR_STATUS,
+        COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED,
+    };
+    use webview2_com::{take_pwstr, NavigationCompletedEventHandler};
+    use windows_core::{Interface, BOOL, PWSTR};
+
+    let target = window.clone();
+    let failures = AtomicU32::new(0);
+    window.with_webview(move |platform| {
+        let handler = NavigationCompletedEventHandler::create(Box::new(move |webview, args| {
+            let (Some(webview), Some(args)) = (webview, args) else { return Ok(()) };
+            let (mut success, mut status) = (BOOL::default(), COREWEBVIEW2_WEB_ERROR_STATUS::default());
+            let mut source = PWSTR::null();
+            // SAFETY: WebView2 COM calls on live objects handed to this callback, with valid out-pointers.
+            let http_status = unsafe {
+                args.IsSuccess(&raw mut success)?;
+                args.WebErrorStatus(&raw mut status)?;
+                webview.Source(&raw mut source)?;
+                args.cast::<ICoreWebView2NavigationCompletedEventArgs2>().map_or(0, |args| {
+                    let mut code = 0;
+                    args.HttpStatusCode(&raw mut code).map_or(0, |()| code)
+                })
+            };
+            let Ok(page) = Url::parse(&take_pwstr(source)) else { return Ok(()) };
+            if page.origin() != frontend.origin() {
+                return Ok(());
+            }
+            let cancelled = status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED;
+            if load_failed(success.as_bool(), cancelled, http_status) {
+                let attempt = failures.fetch_add(1, Ordering::SeqCst) + 1;
+                if let Err(error) = target.navigate(error_page(&page, attempt)) {
+                    eprintln!("Verba couldn't show its error page: {error}");
+                }
+            } else if success.as_bool() {
+                failures.store(0, Ordering::SeqCst);
+            }
+            Ok(())
+        }));
+        let mut token = 0;
+        // SAFETY: registering a handler on the window's own WebView2, on the thread that owns it.
+        let added = unsafe { platform.controller().CoreWebView2().and_then(|core| core.add_NavigationCompleted(&handler, &raw mut token)) };
+        if let Err(error) = added {
+            eprintln!("Verba couldn't watch page loads: {error}");
+        }
+    })
 }
 
 #[derive(Serialize)]
@@ -99,7 +172,7 @@ pub struct ShellInfo {
     platform: &'static str,
 }
 
-/// The shell's version, so the web app can ask for an update when it needs a newer shell (MIN_DESKTOP_SHELL_VERSION).
+/// The shell's version, so the web app can ask for an update when it needs a newer shell (`MIN_DESKTOP_SHELL_VERSION`).
 #[tauri::command]
 pub fn shell_info() -> ShellInfo {
     let platform = if cfg!(target_os = "macos") {
@@ -180,6 +253,27 @@ mod tests {
     fn without_a_frontend_only_the_loader_stays() {
         assert_eq!(classify(&url("http://tauri.localhost/"), None, false), Navigation::Allow);
         assert_eq!(classify(&url("https://verba.example/"), None, false), Navigation::External);
+    }
+
+    #[test]
+    fn treats_network_and_server_failures_as_failed_loads() {
+        assert!(load_failed(false, false, 0), "no network, DNS, TLS");
+        assert!(load_failed(false, false, 502), "edge or tunnel error");
+        assert!(load_failed(true, false, 530), "a 5xx page counts even when WebView2 calls it a success");
+        assert!(!load_failed(true, false, 200));
+        assert!(!load_failed(false, true, 0), "cancelled by the guard or a newer navigation");
+        assert!(!load_failed(false, false, 404), "the server's own 4xx page");
+    }
+
+    #[test]
+    fn error_page_is_the_loader_with_the_address_to_return_to() {
+        let page = error_page(&url("https://verba.example/settings?tab=a&b=c"), 3);
+        assert_eq!(classify(&page, None, false), Navigation::Allow);
+        let query: Vec<(String, String)> = page.query_pairs().into_owned().collect();
+        assert_eq!(
+            query,
+            [("retry".into(), "https://verba.example/settings?tab=a&b=c".into()), ("attempt".into(), "3".into())]
+        );
     }
 
     #[test]

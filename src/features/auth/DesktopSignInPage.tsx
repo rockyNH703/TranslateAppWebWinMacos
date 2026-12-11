@@ -1,12 +1,21 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Redirect, useSearch } from "wouter";
 import { useServices } from "@/app/services";
 import { Button } from "@/components/ui/button";
 import { AuthLayout, FormAlert, StatusNote } from "@/features/auth/AuthLayout";
 import { authErrorMessage } from "@/features/auth/authMessages";
-import { desktopHandoffFrom, goToDesktopApp, isDesktopCallback, signInForDesktopPath } from "@/features/auth/desktopHandoff";
+import {
+  desktopHandoffFrom,
+  desktopSignInPath,
+  forgetDesktopSignIn,
+  goToDesktopApp,
+  isDesktopCallback,
+  rememberDesktopSignIn,
+  signedInForDesktop,
+  signInForDesktopPath,
+} from "@/features/auth/desktopHandoff";
 import { endIfSignedOut, useSessionStore } from "@/features/auth/sessionStore";
-import { confirmationCode } from "@/platform/desktopAuth";
+import { PROVIDER_NAMES, startSocialRedirect } from "@/features/auth/socialRedirect";
 import { DESKTOP_APP_NAME } from "@/platform/platform";
 import { AppError, toAppError } from "@/services/errors";
 
@@ -18,43 +27,36 @@ const FINISHED: Partial<Record<Step, string>> = {
 };
 
 /**
- * Opened by the desktop app in the system browser. Signed out: sign in first (then this page again). Signed in: the
- * user compares the confirmation code with the app's and clicks Continue (never automatic), which hands the app a
- * one-time code through its loopback address.
+ * Opened by the desktop app in the system browser. `provider=google` (the user clicked Continue with Google in the
+ * app): straight to Google. Signed out: sign in first. Once this tab has signed the user in for this request, the
+ * session goes to the app without a click: a one-time code through the app's loopback address, which only the app
+ * that started the request can trade (PKCE). A visitor who arrives already signed in (any other way here, e.g. a link
+ * from another site) hands nothing over without clicking Continue.
  */
 export default function DesktopSignInPage() {
   const { auth } = useServices();
   const search = useSearch();
-  const [request] = useState(() => desktopHandoffFrom(search));
+  const [link] = useState(() => desktopHandoffFrom(search));
   const status = useSessionStore((s) => s.status);
   const email = useSessionStore((s) => s.user?.email);
-  const [step, setStep] = useState<Step>(request ? "confirm" : "invalid");
-  const [code, setCode] = useState<string | null>(null);
+  const [step, setStep] = useState<Step>(link ? "confirm" : "invalid");
   const [error, setError] = useState<string | null>(null);
+  const started = useRef(false);
+  const automatic = link !== null && !link.provider && status === "signed-in" && signedInForDesktop(link.state);
 
-  useEffect(() => {
-    if (!request) return;
-    let current = true;
-    void confirmationCode(request.challenge).then((value) => current && setCode(value));
-    return () => {
-      current = false;
-    };
-  }, [request]);
-
-  if (!request || step === "invalid") {
-    return <AuthLayout title="This sign-in link isn't valid" description="Start again from the Verba app." />;
-  }
-  if (status !== "signed-in") return <Redirect to={signInForDesktopPath(request)} replace />;
-
-  const handOver = async () => {
+  const handOver = useCallback(async () => {
+    if (!link) return;
+    const { port, challenge, state } = link;
     setError(null);
     setStep("sending");
     try {
-      const address = await auth.desktopHandoff(request);
-      if (!isDesktopCallback(address, request.port)) throw new AppError("invalid-response", "Not the app's callback address.");
+      const address = await auth.desktopHandoff({ port, challenge, state });
+      if (!isDesktopCallback(address, port)) throw new AppError("invalid-response", "Not the app's callback address.");
+      forgetDesktopSignIn();
       setStep("done");
       goToDesktopApp(address);
     } catch (failure) {
+      forgetDesktopSignIn();
       if (toAppError(failure).code === "INVALID_REQUEST") {
         setStep("invalid");
         return;
@@ -62,9 +64,47 @@ export default function DesktopSignInPage() {
       setStep("confirm");
       if (!endIfSignedOut(failure)) setError(authErrorMessage(failure));
     }
-  };
+  }, [auth, link]);
+
+  useEffect(() => {
+    if (started.current || !link) return;
+    const { provider } = link;
+    if (provider) {
+      // Continue with Google from the app: the provider's page, then back here (without `provider`) signed in.
+      started.current = true;
+      rememberDesktopSignIn(link.state);
+      auth.signInSocial(provider, desktopSignInPath(link)).then(
+        (url) => startSocialRedirect(provider, url),
+        (failure: unknown) => {
+          forgetDesktopSignIn();
+          setError(authErrorMessage(failure));
+        },
+      );
+    } else if (automatic) {
+      started.current = true;
+      // After this render (the page already says "Signing you in…"), not synchronously inside the effect.
+      void Promise.resolve().then(handOver);
+    }
+  }, [auth, automatic, handOver, link]);
+
+  if (!link || step === "invalid") {
+    return <AuthLayout title="This sign-in link isn't valid" description="Start again from the Verba app." />;
+  }
+  if (link.provider) {
+    const name = PROVIDER_NAMES[link.provider];
+    return (
+      <AuthLayout title={`Sign in to ${DESKTOP_APP_NAME}`} description={error ? "Start again from the Verba app." : `Opening ${name}…`}>
+        {error && <FormAlert>{error}</FormAlert>}
+      </AuthLayout>
+    );
+  }
+  if (status !== "signed-in") {
+    rememberDesktopSignIn(link.state);
+    return <Redirect to={signInForDesktopPath(link)} replace />;
+  }
 
   const finished = FINISHED[step];
+  const sending = step === "sending" || (automatic && step === "confirm" && !error);
   return (
     <AuthLayout
       title={`Sign in to ${DESKTOP_APP_NAME}`}
@@ -75,18 +115,14 @@ export default function DesktopSignInPage() {
       }
     >
       <div className="flex flex-col gap-4">
-        {!finished && (
+        {!finished && sending && <StatusNote>Signing you in to {DESKTOP_APP_NAME}…</StatusNote>}
+        {!finished && !sending && (
           <>
-            <div className="rounded-md bg-muted px-4 py-3">
-              <p className="text-sm text-muted-foreground">Confirmation code</p>
-              <p className="font-mono text-2xl font-black tracking-[0.14em]">{code}</p>
-            </div>
-            <p className="text-sm">Continue only if {DESKTOP_APP_NAME} shows this code.</p>
             {error && <FormAlert>{error}</FormAlert>}
-            <Button type="button" variant="brand" size="lg" disabled={!code || step === "sending"} onClick={() => void handOver()}>
-              {step === "sending" ? "Signing in…" : "Continue"}
+            <Button type="button" variant="brand" size="lg" onClick={() => void handOver()}>
+              Continue
             </Button>
-            <Button type="button" variant="outline" size="lg" disabled={step === "sending"} onClick={() => setStep("cancelled")}>
+            <Button type="button" variant="outline" size="lg" onClick={() => setStep("cancelled")}>
               Cancel
             </Button>
           </>

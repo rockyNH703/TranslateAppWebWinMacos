@@ -2,10 +2,10 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/app/App";
-import { desktopHandoffFrom, goToDesktopApp } from "@/features/auth/desktopHandoff";
+import { desktopHandoffFrom, goToDesktopApp, rememberDesktopSignIn } from "@/features/auth/desktopHandoff";
 import { startSocialRedirect } from "@/features/auth/socialRedirect";
 import { useSessionStore } from "@/features/auth/sessionStore";
-import { confirmationCode, waitForBrowserSignIn } from "@/platform/desktopAuth";
+import { waitForBrowserSignIn } from "@/platform/desktopAuth";
 import { shellStatus } from "@/platform/shell";
 import { createMockAuthService } from "@/services/auth/mockAuthService";
 import type { AuthService } from "@/services/auth/types";
@@ -50,6 +50,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  sessionStorage.clear();
   delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
   at("/");
 });
@@ -80,6 +81,8 @@ describe("desktop sign-in link", () => {
       expect(desktopHandoffFrom(`?${params}`) !== null, change).toBe(valid);
     }
     expect(desktopHandoffFrom("?port=49152")).toBeNull();
+    expect(desktopHandoffFrom(`${QUERY}&provider=google`)).toEqual({ port: 49152, challenge: CHALLENGE, state: STATE, provider: "google" });
+    expect(desktopHandoffFrom(`${QUERY}&provider=evil`)).toEqual({ port: 49152, challenge: CHALLENGE, state: STATE });
   });
 });
 
@@ -105,21 +108,52 @@ describe("/desktop-sign-in (web page)", () => {
     expect(`${window.location.pathname}${window.location.search}`).toBe(`/desktop-sign-in${QUERY}`);
   });
 
-  it("hands the session to the app on Continue and says the tab can close", async () => {
+  it("hands over without a click after signing in here for this request, and says the tab can close", async () => {
+    const auth = testAuth(false);
+    const handoff = vi.spyOn(auth, "desktopHandoff");
+    renderAt(`/desktop-sign-in${QUERY}`, auth);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Email"), TEST_ACCOUNT.email);
+    await user.type(screen.getByLabelText("Password"), TEST_ACCOUNT.password);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(handoff).toHaveBeenCalledWith({ port: 49152, challenge: CHALLENGE, state: STATE }));
+    await waitFor(() => expect(goToDesktopApp).toHaveBeenCalledWith(expect.stringMatching(/^http:\/\/127\.0\.0\.1:49152\/callback\?/)));
+    expect(handoff).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("You're signed in on Verba for Windows. You can close this tab.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    expect(screen.queryByText(/confirmation code/i)).toBeNull();
+  });
+
+  it("goes straight to Google for provider=google, then back here and to the app without a click", async () => {
+    const auth = testAuth(false);
+    const social = vi.spyOn(auth, "signInSocial").mockResolvedValue("https://accounts.google.test/o/oauth2/auth");
+    renderAt(`/desktop-sign-in${QUERY}&provider=google`, auth);
+    expect(await screen.findByText("Opening Google…")).toBeVisible();
+    await waitFor(() => expect(startSocialRedirect).toHaveBeenCalledWith("google", "https://accounts.google.test/o/oauth2/auth"));
+    // Google comes back to this page without `provider` (the address it was given), now signed in.
+    expect(social).toHaveBeenCalledWith("google", `/desktop-sign-in${QUERY}`);
+    expect(social).toHaveBeenCalledTimes(1);
+  });
+
+  it("a visitor who arrives already signed in hands nothing over without clicking Continue", async () => {
     const auth = testAuth();
     const handoff = vi.spyOn(auth, "desktopHandoff");
     renderAt(`/desktop-sign-in${QUERY}`, auth);
     expect(await screen.findByRole("heading", { name: "Sign in to Verba for Windows" })).toBeInTheDocument();
     expect(screen.getByText(TEST_ACCOUNT.email)).toBeInTheDocument();
-    // The confirmation code the app shows for this challenge; nothing happens before a real click.
-    expect(await screen.findByText("BUU-ZWH")).toBeVisible();
-    expect(screen.getByText("Continue only if Verba for Windows shows this code.")).toBeVisible();
     expect(handoff).not.toHaveBeenCalled();
     await userEvent.setup().click(screen.getByRole("button", { name: "Continue" }));
     expect(handoff).toHaveBeenCalledWith({ port: 49152, challenge: CHALLENGE, state: STATE });
-    await waitFor(() => expect(goToDesktopApp).toHaveBeenCalledWith(expect.stringMatching(/^http:\/\/127\.0\.0\.1:49152\/callback\?/)));
-    expect(screen.getByRole("status")).toHaveTextContent("You're signed in on Verba for Windows. You can close this tab.");
-    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    await waitFor(() => expect(goToDesktopApp).toHaveBeenCalled());
+  });
+
+  it("a sign-in started for another request doesn't hand this one over", async () => {
+    rememberDesktopSignIn("another_state_000000");
+    const auth = testAuth();
+    const handoff = vi.spyOn(auth, "desktopHandoff");
+    renderAt(`/desktop-sign-in${QUERY}`, auth);
+    expect(await screen.findByRole("button", { name: "Continue" })).toBeVisible();
+    expect(handoff).not.toHaveBeenCalled();
   });
 
   it("cancels without handing anything over", async () => {
@@ -175,9 +209,9 @@ describe("Continue with Google in the desktop app", () => {
     await user.click(await screen.findByRole("button", { name: "Continue with Google" }));
     expect(await screen.findByText(/Continue in your browser/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Continue with Google" })).toHaveAttribute("aria-disabled", "true");
-    // The same code the browser page derives from the challenge it was given.
-    const pkce = vi.mocked(waitForBrowserSignIn).mock.calls[0][0];
-    expect(await screen.findByText(`Confirmation code ${await confirmationCode(pkce.challenge)}`)).toBeVisible();
+    const [pkce, , provider] = vi.mocked(waitForBrowserSignIn).mock.calls[0];
+    expect(provider).toBe("google");
+    expect(screen.queryByText(/confirmation code/i)).toBeNull();
 
     finish("one-time-code");
     await waitFor(() => expect(auth.exchangeDesktopCode).toHaveBeenCalledWith("one-time-code", pkce.verifier));

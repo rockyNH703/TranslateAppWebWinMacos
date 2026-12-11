@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { confirmationCode, createPkce, pkceChallenge, waitForBrowserSignIn } from "@/platform/desktopAuth";
+import { createPkce, pkceChallenge, waitForBrowserSignIn } from "@/platform/desktopAuth";
 
 const native = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn(), openUrl: vi.fn(), unlisten: vi.fn() }));
 const appEnv = vi.hoisted(() => ({ apiMode: "live" as const, apiBaseUrl: "https://api.example" as string | null }));
@@ -49,12 +49,6 @@ describe("PKCE for the desktop sign-in", () => {
     expect(second.verifier).not.toBe(first.verifier);
     expect(second.state).not.toBe(first.state);
   });
-
-  it("derives the confirmation code both screens show from the challenge", async () => {
-    // Fixed vector, computed independently: base32(SHA-256(challenge)), first 6 characters.
-    expect(await confirmationCode("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")).toBe("BUU-ZWH");
-    expect(await confirmationCode("ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0")).toBe("H66-T75");
-  });
 });
 
 describe("sign-in through the system browser", () => {
@@ -72,6 +66,14 @@ describe("sign-in through the system browser", () => {
     emit({ state: PKCE.state, code: "one-time-code" });
     expect(await pending).toBe("one-time-code");
     expect(native.unlisten).toHaveBeenCalled();
+  });
+
+  it("names the provider the user picked, so the page goes straight to it", async () => {
+    const pending = waitForBrowserSignIn(PKCE, new AbortController().signal, "google");
+    const url = await openedUrl();
+    expect(Object.fromEntries(url.searchParams)).toEqual({ port: String(PORT), challenge: PKCE.challenge, state: PKCE.state, provider: "google" });
+    emit({ state: PKCE.state, code: "one-time-code" });
+    expect(await pending).toBe("one-time-code");
   });
 
   it.each([

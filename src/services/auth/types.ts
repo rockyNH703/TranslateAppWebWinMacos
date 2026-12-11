@@ -55,6 +55,11 @@ export interface DesktopHandoffRequest {
   port: number;
 }
 
+/** The link the desktop app opens: the hand-off request, and the provider the user picked in the app (if any). */
+export interface DesktopSignInLink extends DesktopHandoffRequest {
+  provider?: SocialProvider;
+}
+
 /** Password rules of the auth service (Better Auth: minPasswordLength 10, maxPasswordLength 128). */
 export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 128;

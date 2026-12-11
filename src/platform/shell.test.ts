@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { compareVersions, MIN_DESKTOP_SHELL_VERSION, shellStatus } from "@/platform/shell";
+import { canUpdateShell, compareVersions, installShellUpdate, MIN_DESKTOP_SHELL_VERSION, readyShellUpdate, shellStatus } from "@/platform/shell";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -40,5 +40,38 @@ describe("desktop shell compatibility", () => {
     asDesktop();
     invoke.mockImplementation(answer);
     expect(await shellStatus()).toBe("outdated");
+  });
+});
+
+describe("shell updates", () => {
+  it("reads the downloaded, verified update the shell reports", async () => {
+    asDesktop();
+    invoke.mockResolvedValue({ ready: "0.3.1" });
+    expect(await readyShellUpdate()).toBe("0.3.1");
+    expect(invoke).toHaveBeenCalledWith("shell_update_status");
+    invoke.mockResolvedValue({ ready: null });
+    expect(await readyShellUpdate()).toBeNull();
+  });
+
+  it("treats a shell without update commands as unable to update itself", async () => {
+    asDesktop();
+    invoke.mockRejectedValue("Command shell_update_status not found");
+    expect(await readyShellUpdate()).toBeNull();
+    expect(await canUpdateShell()).toBe(false);
+    invoke.mockResolvedValue({ ready: null });
+    expect(await canUpdateShell()).toBe(true);
+  });
+
+  it("never asks native code in a browser", async () => {
+    expect(await readyShellUpdate()).toBeNull();
+    expect(await canUpdateShell()).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("installs through the shell's own command, with no arguments", async () => {
+    asDesktop();
+    invoke.mockResolvedValue(false);
+    expect(await installShellUpdate()).toBe(false);
+    expect(invoke).toHaveBeenCalledWith("shell_update_install");
   });
 });

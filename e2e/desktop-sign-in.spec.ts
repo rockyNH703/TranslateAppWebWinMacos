@@ -9,20 +9,31 @@ const PAGE = `/desktop-sign-in?port=${PORT}&challenge=${CHALLENGE}&state=${STATE
 // The page names the app after this computer's OS (WebKit and the iPhone profile report macOS).
 const APP = "Verba for (Windows|Mac)";
 
-test("hands a signed-in session to the desktop app only after the user confirms the code", async ({ page }) => {
+test("a visitor already signed in hands the session over only by clicking Continue (no code to compare)", async ({ page }) => {
   await startSignedIn(page);
   // The app's loopback listener isn't running here: record the hand-off request and stop it.
   await page.route(`http://127.0.0.1:${PORT}/**`, (route) => route.abort());
   await page.goto(PAGE);
   await expect(page.getByRole("heading", { name: new RegExp(`^Sign in to ${APP}$`), level: 1 })).toBeVisible();
   await expect(page.getByText(DEMO_USER.email)).toBeVisible();
-  await expect(page.getByText("BUU-ZWH")).toBeVisible();
-  await expect(page.getByText(new RegExp(`^Continue only if ${APP} shows this code\\.$`))).toBeVisible();
+  await expect(page.getByText(/confirmation code/i)).toHaveCount(0);
   expect(await seriousViolations(page)).toEqual([]);
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 
   const handoff = page.waitForRequest((request) => request.url().startsWith(`http://127.0.0.1:${PORT}/`));
   await page.getByRole("button", { name: "Continue" }).click();
+  const callback = new URL((await handoff).url());
+  expect(callback.pathname).toBe("/callback");
+  expect(callback.searchParams.get("state")).toBe(STATE);
+  expect(callback.searchParams.get("code")).toBeTruthy();
+});
+
+test("Continue with Google from the app: Google, then straight back to the app, no click", async ({ page }) => {
+  const handoff = page.waitForRequest((request) => request.url().startsWith(`http://127.0.0.1:${PORT}/`));
+  await page.route(`http://127.0.0.1:${PORT}/**`, (route) => route.abort());
+  // Demo build: the demo Google account signs in at once (the real provider's page is outside this test).
+  await page.addInitScript(() => sessionStorage.setItem("verba.demo-providers", "google"));
+  await page.goto(`${PAGE}&provider=google`);
   const callback = new URL((await handoff).url());
   expect(callback.pathname).toBe("/callback");
   expect(callback.searchParams.get("state")).toBe(STATE);

@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 const EVENT: &str = "desktop-auth";
-const WAIT: Duration = Duration::from_secs(5 * 60);
+const WAIT: Duration = Duration::from_mins(5);
 const POLL: Duration = Duration::from_millis(100);
 /// A browser may open a connection and send nothing (a preconnect): it must not hold up the real request for long.
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
@@ -29,7 +29,7 @@ impl Listener {
     /// Stops the running listener (if any) and remembers `next` as the running one.
     fn replace(&self, next: Option<Arc<AtomicBool>>) {
         // A poisoned lock only means another thread panicked while swapping a flag; the flag itself is still valid.
-        let mut current = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut current = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(previous) = std::mem::replace(&mut *current, next) {
             previous.store(true, Ordering::SeqCst);
         }
@@ -93,7 +93,7 @@ fn parse_callback(head: &str, expected_state: &str) -> Callback {
     }
 }
 
-/// The request head (up to the blank line), or None when the client sends nothing usable within READ_TIMEOUT in
+/// The request head (up to the blank line), or None when the client sends nothing usable within `READ_TIMEOUT` in
 /// total (a per-read timeout alone would let a client that sends a byte now and then hold the listener).
 fn read_head(stream: &mut TcpStream) -> Option<String> {
     let give_up = Instant::now() + READ_TIMEOUT;
@@ -189,6 +189,7 @@ fn serve(socket: &TcpListener, state: &str, cancel: &AtomicBool, deadline: Insta
 
 /// Starts listening on 127.0.0.1 at a free port for this attempt's callback (stopping an earlier one) and returns the port.
 #[tauri::command]
+#[allow(clippy::needless_pass_by_value)] // Tauri hands commands their arguments and state by value
 pub fn desktop_auth_listen(app: AppHandle, listener: State<'_, Listener>, state: String) -> Result<u16, String> {
     if !valid_state(&state) {
         return Err("invalid state".into());
@@ -213,6 +214,7 @@ pub fn desktop_auth_listen(app: AppHandle, listener: State<'_, Listener>, state:
 
 /// Stops the running listener; its attempt then ends with `cancelled`.
 #[tauri::command]
+#[allow(clippy::needless_pass_by_value)] // Tauri hands commands their state by value
 pub fn desktop_auth_cancel(listener: State<'_, Listener>) {
     listener.replace(None);
 }

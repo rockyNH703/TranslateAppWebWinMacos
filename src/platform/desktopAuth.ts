@@ -1,5 +1,6 @@
 import { env } from "@/config/env";
 import { isRecord } from "@/lib/persist";
+import type { SocialProvider } from "@/services/auth/types";
 import { AppError } from "@/services/errors";
 
 /**
@@ -38,30 +39,6 @@ export async function createPkce(): Promise<Pkce> {
   return { verifier, challenge: await pkceChallenge(verifier), state: randomText(STATE_BYTES) };
 }
 
-const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-const CONFIRMATION_LENGTH = 6;
-
-/**
- * "ABC-DEF": the first 6 base32 characters (RFC 4648) of SHA-256 of the challenge. The app and the browser page both
- * show it, so the user can tell the browser request came from their own app (not from another program on the PC).
- */
-export async function confirmationCode(challenge: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(challenge)));
-  let code = "";
-  let buffer = 0;
-  let bits = 0;
-  for (const byte of digest) {
-    buffer = ((buffer << 8) | byte) & 0xffff;
-    bits += 8;
-    while (bits >= 5 && code.length < CONFIRMATION_LENGTH) {
-      bits -= 5;
-      code += BASE32[(buffer >>> bits) & 31];
-    }
-    if (code.length === CONFIRMATION_LENGTH) break;
-  }
-  return `${code.slice(0, 3)}-${code.slice(3)}`;
-}
-
 const failed = (code: string, message: string, kind: "invalid-response" | "unavailable" | "timeout" = "invalid-response") =>
   new AppError(kind, message, { code });
 
@@ -75,11 +52,11 @@ function outcome(payload: unknown, state: string): { code: string } | AppError |
 }
 
 /**
- * Opens `<API>/desktop-sign-in` in the system browser for this `pkce` attempt and resolves with the one-time code (the
- * caller keeps the verifier to trade it). Rejects with an AppError: code BROWSER_TIMEOUT / BROWSER_SIGN_IN_FAILED /
+ * Opens `<API>/desktop-sign-in` in the system browser for this `pkce` attempt (with `provider`, the page goes straight
+ * to that provider's sign-in) and resolves with the one-time code (the caller keeps the verifier to trade it). Rejects with an AppError: code BROWSER_TIMEOUT / BROWSER_SIGN_IN_FAILED /
  * BROWSER_UNAVAILABLE / SHELL_OUTDATED, or kind "aborted" when `signal` aborts (the shell's listener is stopped too).
  */
-export async function waitForBrowserSignIn(pkce: Pkce, signal: AbortSignal): Promise<string> {
+export async function waitForBrowserSignIn(pkce: Pkce, signal: AbortSignal, provider?: SocialProvider): Promise<string> {
   const webBase = env.apiBaseUrl;
   if (!webBase) throw failed("BROWSER_UNAVAILABLE", "No Verba address is configured.", "unavailable");
   const [{ invoke }, { listen }, { openUrl }] = await Promise.all([
@@ -114,7 +91,12 @@ export async function waitForBrowserSignIn(pkce: Pkce, signal: AbortSignal): Pro
       throw new AppError("aborted", "Sign-in in the browser was cancelled.");
     }
     const url = new URL("/desktop-sign-in", webBase);
-    url.search = new URLSearchParams({ port: String(port), challenge: pkce.challenge, state: pkce.state }).toString();
+    url.search = new URLSearchParams({
+      port: String(port),
+      challenge: pkce.challenge,
+      state: pkce.state,
+      ...(provider ? { provider } : {}),
+    }).toString();
     try {
       await openUrl(url.toString());
     } catch (cause) {

@@ -9,7 +9,7 @@ import { safeNext } from "@/features/auth/routes";
 import { useSessionStore } from "@/features/auth/sessionStore";
 import { PROVIDER_NAMES, startSocialRedirect } from "@/features/auth/socialRedirect";
 import { useShellStatus } from "@/hooks/useShellStatus";
-import { confirmationCode, createPkce, waitForBrowserSignIn } from "@/platform/desktopAuth";
+import { createPkce, waitForBrowserSignIn } from "@/platform/desktopAuth";
 import { isDesktop } from "@/platform/platform";
 import type { SocialProvider } from "@/services/auth/types";
 import { AppError, toAppError } from "@/services/errors";
@@ -62,7 +62,7 @@ function browserMessage(failure: unknown): string | null {
 /**
  * "Continue with Google / Apple" above an "or" divider, only for the providers the auth service has set up (none: the
  * block is not rendered at all). Returns to the screen the user asked for (`?next`). In the desktop app the webview
- * never visits the provider: sign-in happens in the system browser and comes back as a one-time code.
+ * never visits the provider: sign-in happens in the system browser and comes back on its own as a one-time code.
  */
 export function SocialSignIn() {
   const { auth } = useServices();
@@ -75,19 +75,17 @@ export function SocialSignIn() {
   const shell = useShellStatus();
   const [listenerMissing, setListenerMissing] = useState(false);
   const needsUpdate = viaBrowser && (listenerMissing || shell === "outdated");
-  const [confirmation, setConfirmation] = useState<string | null>(null);
   const browser = useRef<AbortController | null>(null);
   useEffect(() => () => browser.current?.abort(), []);
   const offered = (["google", "apple"] as const).filter((provider) => providers.data?.[provider]);
   if (offered.length === 0) return null;
 
-  const signInInBrowser = async () => {
+  const signInInBrowser = async (provider: SocialProvider) => {
     const controller = new AbortController();
     browser.current = controller;
     try {
       const pkce = await createPkce();
-      setConfirmation(await confirmationCode(pkce.challenge));
-      const code = await waitForBrowserSignIn(pkce, controller.signal);
+      const code = await waitForBrowserSignIn(pkce, controller.signal, provider);
       await auth.exchangeDesktopCode?.(code, pkce.verifier);
       const user = await auth.getSession();
       if (!user) throw new AppError("permission-denied", "No session after sign-in.", { code: "SESSION_NOT_STORED" });
@@ -95,7 +93,6 @@ export function SocialSignIn() {
     } catch (failure) {
       if (toAppError(failure).code === "SHELL_OUTDATED") setListenerMissing(true);
       else setError(browserMessage(failure));
-      setConfirmation(null);
       setPending(null);
     } finally {
       if (browser.current === controller) browser.current = null;
@@ -106,7 +103,7 @@ export function SocialSignIn() {
     if (pending || needsUpdate) return;
     setPending(provider);
     setError(null);
-    if (viaBrowser) return signInInBrowser();
+    if (viaBrowser) return signInInBrowser(provider);
     try {
       startSocialRedirect(provider, await auth.signInSocial(provider, next));
     } catch (failure) {
@@ -116,14 +113,7 @@ export function SocialSignIn() {
   };
 
   const name = pending ? PROVIDER_NAMES[pending] : "";
-  const status = !pending ? null : viaBrowser ? (
-    <>
-      Continue in your browser… Verba signs you in here when you're done.
-      {confirmation && <span className="mt-1 block font-bold">Confirmation code {confirmation}</span>}
-    </>
-  ) : (
-    `Opening ${name}…`
-  );
+  const status = !pending ? null : viaBrowser ? `Continue in your browser… Verba signs you in here when you're done.` : `Opening ${name}…`;
 
   return (
     <div className="mb-6 flex flex-col gap-3">

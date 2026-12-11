@@ -35,3 +35,51 @@ export async function shellStatus(): Promise<ShellStatus> {
   }
   return "outdated";
 }
+
+/** Sent by the shell (src-tauri/src/updater.rs) when a newer shell is downloaded and verified. */
+export const SHELL_UPDATE_EVENT = "shell-update";
+
+/**
+ * The version of a downloaded, verified shell update that installs when the app closes; null when there is none, in
+ * a browser, or in a shell without updates (before 0.3.0).
+ */
+export async function readyShellUpdate(): Promise<string | null> {
+  if (!isDesktop()) return null;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const status: unknown = await invoke("shell_update_status");
+    return isRecord(status) && typeof status.ready === "string" ? status.ready : null;
+  } catch {
+    return null; // no such command: a shell from before updates
+  }
+}
+
+/** Calls `onReady` with the version whenever the shell finishes downloading an update; returns the unsubscribe. */
+export async function onShellUpdateReady(onReady: (version: string) => void): Promise<() => void> {
+  if (!isDesktop()) return () => undefined;
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<unknown>(SHELL_UPDATE_EVENT, ({ payload }) => {
+    if (isRecord(payload) && typeof payload.ready === "string") onReady(payload.ready);
+  });
+}
+
+/** True when this shell can update itself (0.3.0 and later). */
+export async function canUpdateShell(): Promise<boolean> {
+  if (!isDesktop()) return false;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("shell_update_status");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Installs the newest shell now; on Windows the app closes and reopens on the new version, so this only returns when
+ * there was nothing newer (false). Rejects when the update couldn't be fetched, verified or started.
+ */
+export async function installShellUpdate(): Promise<boolean> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return (await invoke<boolean>("shell_update_install")) === true;
+}

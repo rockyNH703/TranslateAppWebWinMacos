@@ -5,6 +5,8 @@ fn main() {
         "desktop_auth_listen",
         "desktop_auth_cancel",
         "shell_info",
+        "shell_update_status",
+        "shell_update_install",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))
         .expect("failed to run the Tauri build script");
