@@ -95,7 +95,8 @@ function signingEnv() {
 }
 
 function gradle(tasks, origin, extraEnv = {}) {
-  const wrapper = process.platform === "win32" ? "gradlew.bat" : "./gradlew";
+  // Full path: a shell with NoDefaultCurrentDirectoryInExePath set does not look in the current folder.
+  const wrapper = process.platform === "win32" ? `"${path.join(ANDROID, "gradlew.bat")}"` : "./gradlew";
   run(wrapper, [...tasks, `-PverbaFrontendUrl=${origin}`, "--console=plain"], { cwd: ANDROID, env: { ...process.env, ...extraEnv } });
 }
 
