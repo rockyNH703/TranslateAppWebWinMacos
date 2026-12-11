@@ -14,6 +14,15 @@ mod shell;
 #[cfg(desktop)]
 mod updater;
 
+/// The window-state plugin. macOS leaves out whether the window was visible: it may be hidden (closed to the Dock)
+/// when Verba quits, and must still open next time.
+#[cfg(desktop)]
+fn window_state<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    use tauri_plugin_window_state::{Builder, StateFlags};
+    let flags = if cfg!(target_os = "macos") { StateFlags::all() - StateFlags::VISIBLE } else { StateFlags::all() };
+    Builder::default().with_state_flags(flags).build()
+}
+
 /// Starts Verba.
 ///
 /// # Panics
@@ -26,13 +35,8 @@ pub fn run() {
     let builder = builder
         // Registered first: launching Verba again focuses the open window instead of starting a second copy.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| shell::show_main_window(app)))
-        // Saves and restores the window's size, position and maximised state between launches. Not whether it was
-        // visible: on macOS the window may be hidden (closed) when Verba quits, and must still open next time.
-        .plugin(
-            tauri_plugin_window_state::Builder::default()
-                .with_state_flags(tauri_plugin_window_state::StateFlags::all() - tauri_plugin_window_state::StateFlags::VISIBLE)
-                .build(),
-        )
+        // Saves and restores the window's size, position and maximised state between launches.
+        .plugin(window_state())
         // Opens the browser sign-in page and every link that leaves the web app.
         .plugin(tauri_plugin_opener::init())
         // Shell updates; the web app reaches them only through updater.rs's two commands.

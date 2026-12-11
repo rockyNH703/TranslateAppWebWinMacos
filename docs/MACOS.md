@@ -24,8 +24,11 @@ Minimum macOS 13 (Tailwind CSS 4 needs Safari 16.4+); universal binary (Apple si
    both targets: `rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
 2. Apple Developer Program membership; a **Developer ID Application** certificate in the login keychain
    (`security find-identity -v -p codesigning` shows `Developer ID Application: <Name> (<TEAMID>)`).
-3. Notarization credentials, either an App Store Connect API key (preferred: no password in a process list) or an
-   Apple ID with an app-specific password.
+3. Notarization credentials, either an App Store Connect API key (`.p8`, Developer access), or a notarytool keychain
+   profile made once with your Apple ID and an app-specific password, which then stays in the login Keychain:
+   `xcrun notarytool store-credentials verba-notary --apple-id <e-mail> --team-id <TEAMID>` (it prompts for the
+   password). `APPLE_ID` / `APPLE_PASSWORD` are refused by the build script: the password would show in the process
+   list.
 4. The update signing key from the Windows build PC (`%USERPROFILE%\.verba\updater\verba-updater.key`), copied over
    a private channel (not e-mail or chat) to `~/.verba/updater/verba-updater.key`, `chmod 600`, and its password in
    the login Keychain:
@@ -45,7 +48,7 @@ export VERBA_FRONTEND_URL=https://<production host>
 export APPLE_SIGNING_IDENTITY="Developer ID Application: <Name> (<TEAMID>)"
 # Notarization, either:
 export APPLE_API_KEY=<key id> APPLE_API_ISSUER=<issuer uuid> APPLE_API_KEY_PATH=~/private_keys/AuthKey_<key id>.p8
-# or:  export APPLE_ID=<apple id e-mail> APPLE_PASSWORD=<app-specific password> APPLE_TEAM_ID=<TEAMID>
+# or:  export VERBA_NOTARY_PROFILE=verba-notary
 npm run desktop:build:release
 ```
 
@@ -55,8 +58,12 @@ npm run desktop:build:release
    no `APPLE_SIGNING_IDENTITY` builds an unsigned app with a warning);
 2. runs `tauri build --target universal-apple-darwin --bundles app,dmg` (override with your own `--target` /
    `--bundles`, e.g. `-- --target aarch64-apple-darwin`); Tauri signs the app with the hardened runtime and the
-   entitlements, notarizes it, staples the ticket and writes `Verba.app.tar.gz` + `.sig` (update key from
-   `TAURI_SIGNING_PRIVATE_KEY`/`_PASSWORD`, else `~/.verba/updater` + Keychain);
+   entitlements and writes `Verba.app.tar.gz` + `.sig` (update key from `TAURI_SIGNING_PRIVATE_KEY`/`_PASSWORD`, else
+   `~/.verba/updater` + Keychain). With the API key Tauri also notarizes and staples the app. With
+   `VERBA_NOTARY_PROFILE` (Tauri has no profile option) the script does it: `ditto` zip, `notarytool submit
+   --keychain-profile --wait`, `stapler staple`, then rebuilds `Verba.app.tar.gz` around the stapled app and signs it
+   again with `tauri signer sign --app-version <version>`. In that case the app inside the `.dmg` is notarized but not
+   stapled (Gatekeeper checks it online on first launch; the `.dmg` itself is stapled);
 3. verifies: `codesign --verify --deep --strict`, `xcrun stapler validate` on the app **and** on the app inside the update
    bundle, `spctl --assess --type execute`;
 4. signs the `.dmg` if needed, notarizes it (`xcrun notarytool submit --wait`), staples it and checks it with
@@ -65,7 +72,8 @@ npm run desktop:build:release
    `release/macos/channel/darwin-aarch64/` and `release/macos/channel/darwin-x86_64/` (each `latest.json` and
    `<version>/Verba.app.tar.gz{,.sig}`; the universal bundle serves both).
 
-First notarization can take hours: add `-- --skip-stapling` for that run, then build again once Apple has processed it.
+First notarization can take hours: with the API key add `-- --skip-stapling` for that run, then build again once Apple
+has processed it.
 
 ### Manual checks (what the script runs, to repeat by hand)
 
@@ -131,6 +139,11 @@ bundling, signing and running need the Mac.
 9. **Intel**: repeat 1, 2, 5 on an Intel Mac or under Rosetta (`arch -x86_64 /Applications/Verba.app/Contents/MacOS/<binary>`).
 
 ## Known limits
+
+- **Updates need Verba in /Applications** (or another folder the user can write to). Run from the mounted `.dmg` the
+  app is read-only, and run straight from Downloads macOS starts it from a randomised read-only copy (App
+  Translocation): installing an update then fails and the app stays on its version. Tell users to drag Verba to
+  Applications and open it from there (the `.dmg` window shows the Applications link).
 
 - Verified on Windows only up to `cargo clippy` for both Mac targets (no linking, no run); everything above under
   "Manual test plan" is still to do.

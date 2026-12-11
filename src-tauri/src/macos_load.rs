@@ -10,7 +10,7 @@ use std::cell::Cell;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject, Sel};
-use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_foundation::{
     NSError, NSHTTPURLResponse, NSURLErrorCancelled, NSURLErrorDomain, NSURLErrorFailingURLErrorKey, NSURL,
 };
@@ -64,10 +64,16 @@ define_class!(
                 decision_handler.call((WKNavigationResponsePolicy::Cancel,));
                 return;
             }
-            // SAFETY: wry's delegate implements this callback; the arguments are the ones WebKit just passed.
+            let wry = &*self.ivars().wry;
+            if !wry.respondsToSelector(sel!(webView:decidePolicyForNavigationResponse:decisionHandler:)) {
+                // WebKit's own default when a delegate has no response policy.
+                decision_handler.call((WKNavigationResponsePolicy::Allow,));
+                return;
+            }
+            // SAFETY: wry's delegate implements this callback (checked above); the arguments are WebKit's own.
             unsafe {
                 let _: () = msg_send![
-                    &*self.ivars().wry,
+                    wry,
                     webView: webview,
                     decidePolicyForNavigationResponse: navigation_response,
                     decisionHandler: decision_handler
@@ -76,13 +82,28 @@ define_class!(
         }
 
         #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
-        fn did_fail_provisional_navigation(&self, _webview: &WKWebView, _navigation: Option<&WKNavigation>, error: &NSError) {
+        fn did_fail_provisional_navigation(&self, webview: &WKWebView, navigation: Option<&WKNavigation>, error: &NSError) {
             self.navigation_failed(error);
+            // wry implements none of the failure callbacks today; pass them on should a later version.
+            let wry = &*self.ivars().wry;
+            if wry.respondsToSelector(sel!(webView:didFailProvisionalNavigation:withError:)) {
+                // SAFETY: wry's delegate implements this callback (checked above); the arguments are WebKit's own.
+                unsafe {
+                    let _: () = msg_send![wry, webView: webview, didFailProvisionalNavigation: navigation, withError: error];
+                }
+            }
         }
 
         #[unsafe(method(webView:didFailNavigation:withError:))]
-        fn did_fail_navigation(&self, _webview: &WKWebView, _navigation: Option<&WKNavigation>, error: &NSError) {
+        fn did_fail_navigation(&self, webview: &WKWebView, navigation: Option<&WKNavigation>, error: &NSError) {
             self.navigation_failed(error);
+            let wry = &*self.ivars().wry;
+            if wry.respondsToSelector(sel!(webView:didFailNavigation:withError:)) {
+                // SAFETY: as above.
+                unsafe {
+                    let _: () = msg_send![wry, webView: webview, didFailNavigation: navigation, withError: error];
+                }
+            }
         }
     }
 );
@@ -142,7 +163,10 @@ pub(crate) fn show_own_page_on_load_failure(window: &WebviewWindow, frontend: Ur
     let target = window.clone();
     // Runs on the main thread, which owns the webview.
     window.with_webview(move |platform| {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = MainThreadMarker::new() else {
+            eprintln!("Verba couldn't watch page loads: the webview callback did not run on the main thread");
+            return;
+        };
         // SAFETY: Tauri hands over the window's live WKWebView (wry's subclass of it), on the main thread.
         let webview: &WKWebView = unsafe { &*platform.inner().cast::<WKWebView>() };
         // SAFETY: property read on the main thread.

@@ -26,9 +26,11 @@
  *     signing certificate in the user's store) or VERBA_WINDOWS_SIGN_COMMAND (e.g. Azure Trusted Signing); a release
  *     whose signature then isn't valid fails, unless VERBA_ALLOW_UNTRUSTED_SIGNATURE=1 (a test certificate).
  *   macOS (optional until a Developer ID exists): APPLE_SIGNING_IDENTITY (a "Developer ID Application" certificate in
- *     the keychain, or with APPLE_CERTIFICATE + _PASSWORD), notarized with APPLE_API_KEY + APPLE_API_ISSUER +
- *     APPLE_API_KEY_PATH or APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID. A signed build without notarization fails unless
- *     VERBA_SKIP_NOTARIZATION=1; the app, its update bundle and the .dmg are then checked with codesign, stapler, spctl.
+ *     the keychain, or with APPLE_CERTIFICATE + _PASSWORD), notarized with an App Store Connect API key (APPLE_API_KEY +
+ *     APPLE_API_ISSUER + APPLE_API_KEY_PATH) or a notarytool keychain profile (VERBA_NOTARY_PROFILE, made once with
+ *     `xcrun notarytool store-credentials`); no Apple ID password ever goes on a command line. A signed build without
+ *     notarization fails unless VERBA_SKIP_NOTARIZATION=1; the app, its update bundle and the .dmg are then checked
+ *     with codesign, stapler, spctl.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -253,19 +255,45 @@ function macTool(command, args, what) {
   if (result.status !== 0) fail(`${what} failed (${command} ${args[0]})`);
 }
 
-/** xcrun notarytool's credentials (the ones Tauri notarizes the app with), or null when none are set. */
+/**
+ * Notarization credentials: `args` for xcrun notarytool, and whether Tauri notarizes the app itself (the API key; Tauri
+ * has no keychain-profile option, so with a profile this script notarizes the app). Null when none are set.
+ */
 function notaryAuth() {
   const env = process.env;
-  if (env.APPLE_API_KEY || env.APPLE_API_ISSUER) {
-    if (!env.APPLE_API_KEY || !env.APPLE_API_ISSUER || !env.APPLE_API_KEY_PATH) fail("set APPLE_API_KEY, APPLE_API_ISSUER and APPLE_API_KEY_PATH together");
-    return ["--key", env.APPLE_API_KEY_PATH, "--key-id", env.APPLE_API_KEY, "--issuer", env.APPLE_API_ISSUER];
+  if (env.APPLE_ID || env.APPLE_PASSWORD) {
+    fail("APPLE_ID / APPLE_PASSWORD are not used (the password would show in the process list): set VERBA_NOTARY_PROFILE or the APPLE_API_KEY variables");
   }
-  if (env.APPLE_ID || env.APPLE_PASSWORD || env.APPLE_TEAM_ID) {
-    if (!env.APPLE_ID || !env.APPLE_PASSWORD || !env.APPLE_TEAM_ID) fail("set APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID together");
-    if (env.APPLE_PASSWORD.startsWith("@")) fail("APPLE_PASSWORD must be the app-specific password itself (or use the APPLE_API_KEY variables)");
-    return ["--apple-id", env.APPLE_ID, "--password", env.APPLE_PASSWORD, "--team-id", env.APPLE_TEAM_ID];
+  const apiKey = Boolean(env.APPLE_API_KEY || env.APPLE_API_ISSUER);
+  const profile = env.VERBA_NOTARY_PROFILE?.trim();
+  if (apiKey && profile) fail("set VERBA_NOTARY_PROFILE or the APPLE_API_KEY variables, not both");
+  if (profile) return { args: ["--keychain-profile", profile], byTauri: false };
+  if (!apiKey) return null;
+  if (!env.APPLE_API_KEY || !env.APPLE_API_ISSUER || !env.APPLE_API_KEY_PATH) fail("set APPLE_API_KEY, APPLE_API_ISSUER and APPLE_API_KEY_PATH together");
+  return { args: ["--key", env.APPLE_API_KEY_PATH, "--key-id", env.APPLE_API_KEY, "--issuer", env.APPLE_API_ISSUER], byTauri: true };
+}
+
+/**
+ * Keychain-profile notarization: Tauri has signed the app; notarize and staple it here, then rebuild the update bundle
+ * around the stapled app and sign it again with the update key (bound to `version`, like `tauri build` does).
+ */
+function notarizeAppWithProfile(app, updateBundle, version, notary, keyEnv) {
+  const work = mkdtempSync(path.join(os.tmpdir(), "verba-notarize-"));
+  try {
+    const zip = path.join(work, "Verba.zip");
+    macTool("ditto", ["-c", "-k", "--keepParent", app, zip], "zipping the app for notarization");
+    macTool("xcrun", ["notarytool", "submit", zip, "--wait", ...notary.args], "notarizing the app");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
   }
-  return null;
+  macTool("xcrun", ["stapler", "staple", app], "stapling the app");
+  rmSync(`${updateBundle}.sig`, { force: true });
+  // COPYFILE_DISABLE: no AppleDouble (._*) files in the archive.
+  const tar = spawnSync("tar", ["-czf", updateBundle, "-C", path.dirname(app), path.basename(app)], { stdio: "inherit", env: { ...process.env, COPYFILE_DISABLE: "1" } });
+  if (tar.status !== 0) fail("rebuilding the update bundle failed");
+  const cli = path.join(ROOT, "node_modules", "@tauri-apps", "cli", "tauri.js");
+  const sign = spawnSync(process.execPath, [cli, "signer", "sign", "--app-version", version, updateBundle], { stdio: "inherit", env: { ...process.env, ...keyEnv } });
+  if (sign.status !== 0 || !existsSync(`${updateBundle}.sig`)) fail("signing the update bundle failed");
 }
 
 /** macOS signing as set in the environment; checked before the (long) build starts. */
@@ -274,7 +302,7 @@ function macSigning() {
   const notary = notaryAuth();
   if (!identity && (notary || process.env.APPLE_CERTIFICATE)) fail("set APPLE_SIGNING_IDENTITY (the Developer ID Application identity) to sign");
   if (identity && !notary && process.env.VERBA_SKIP_NOTARIZATION !== "1") {
-    fail("a Developer ID app must be notarized: set the APPLE_API_KEY or APPLE_ID variables (VERBA_SKIP_NOTARIZATION=1 for a local test)");
+    fail("a Developer ID app must be notarized: set VERBA_NOTARY_PROFILE or the APPLE_API_KEY variables (VERBA_SKIP_NOTARIZATION=1 for a local test)");
   }
   if (!identity) console.warn("desktop-build: APPLE_SIGNING_IDENTITY is not set: the app is not signed, Gatekeeper blocks it on other Macs");
   return { identity, notary };
@@ -293,7 +321,7 @@ function macBundleDir() {
  * Checks the signed (and notarized) app, signs, notarizes and staples the .dmg, then writes release/macos/<dmg> with
  * its .sha256 and the update channels release/macos/channel/darwin-<arch>/ (the same .app.tar.gz for each).
  */
-function publishMac(version, { identity, notary }) {
+function publishMac(version, { identity, notary }, keyEnv) {
   const { triple, dir } = macBundleDir();
   const app = path.join(dir, "macos", "Verba.app");
   const updateBundle = `${app}.tar.gz`;
@@ -307,6 +335,7 @@ function publishMac(version, { identity, notary }) {
       macTool("codesign", ["--sign", identity, "--timestamp", dmg], "signing the dmg");
     }
   }
+  if (notary && !notary.byTauri) notarizeAppWithProfile(app, updateBundle, version, notary, keyEnv);
   if (notary) {
     macTool("xcrun", ["stapler", "validate", app], "the app's notarization ticket check");
     macTool("spctl", ["--assess", "--type", "execute", "--verbose=4", app], "Gatekeeper's check of the app");
@@ -318,7 +347,7 @@ function publishMac(version, { identity, notary }) {
     } finally {
       rmSync(unpacked, { recursive: true, force: true });
     }
-    macTool("xcrun", ["notarytool", "submit", dmg, "--wait", ...notary], "notarizing the dmg");
+    macTool("xcrun", ["notarytool", "submit", dmg, "--wait", ...notary.args], "notarizing the dmg");
     macTool("xcrun", ["stapler", "staple", dmg], "stapling the dmg");
     macTool("spctl", ["--assess", "--type", "open", "--context", "context:primary-signature", "--verbose=4", dmg], "Gatekeeper's check of the dmg");
   }
@@ -333,6 +362,7 @@ const origin = frontendOrigin(raw);
 const macSigned = mac && !dev ? macSigning() : null;
 const version = writeConfig(origin);
 console.log(`desktop-build: ${dev ? "dev" : "release"} shell for ${origin}`);
-runTauri(dev ? "dev" : "build", dev ? {} : updaterKeyEnv());
-if (macSigned) publishMac(version, macSigned);
+const keyEnv = dev ? {} : updaterKeyEnv();
+runTauri(dev ? "dev" : "build", keyEnv);
+if (macSigned) publishMac(version, macSigned, keyEnv);
 else if (!dev) publishWindowsInstaller(version);
