@@ -6,7 +6,7 @@ import { AUTH_LINK, AuthLayout, FormAlert, StatusNote } from "@/features/auth/Au
 import { authErrorMessage, validateEmail } from "@/features/auth/authMessages";
 import { Field } from "@/features/auth/fields";
 import { useAuthForm } from "@/features/auth/useAuthForm";
-import { isDesktop } from "@/platform/platform";
+import { isAndroidApp, isDesktop } from "@/platform/platform";
 
 export default function ForgotPasswordPage() {
   const { auth } = useServices();
@@ -39,8 +39,8 @@ export default function ForgotPasswordPage() {
       <StatusNote className={sentTo ? "mb-5" : undefined}>
         {sentTo &&
           `If an account exists for ${sentTo}, we sent a link to reset its password. It can take a minute to arrive; check your spam folder too.${
-            // Desktop: the link opens the web app in the browser; the new password is then used here.
-            isDesktop() ? " Open it, choose a new password in your browser, then come back and sign in here." : ""
+            // Desktop and Android apps: the link opens the web app in the browser; the new password is then used here.
+            isDesktop() || isAndroidApp() ? " Open it, choose a new password in your browser, then come back and sign in here." : ""
           }`}
       </StatusNote>
       <form ref={formRef} noValidate onSubmit={onSubmit} className="flex flex-col gap-5">

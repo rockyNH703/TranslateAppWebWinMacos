@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AuthLayout } from "@/features/auth/AuthLayout";
 import CheckEmailPage from "@/features/auth/CheckEmailPage";
-import { DESKTOP_SIGN_IN_PATH } from "@/features/auth/desktopHandoff";
+import AndroidReturnPage from "@/features/auth/AndroidReturnPage";
+import { ANDROID_CALLBACK_PATH, DESKTOP_SIGN_IN_PATH } from "@/features/auth/desktopHandoff";
 import DesktopSignInPage from "@/features/auth/DesktopSignInPage";
 import ForgotPasswordPage from "@/features/auth/ForgotPasswordPage";
 import ResetPasswordPage from "@/features/auth/ResetPasswordPage";
@@ -65,6 +66,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   if (status === "error") return <SessionError />;
   // Signed in or out: the page that hands this browser's session to the desktop app (signed-out visitors sign in first).
   if (location === DESKTOP_SIGN_IN_PATH) return <DesktopSignInPage />;
+  if (location === ANDROID_CALLBACK_PATH) return <AndroidReturnPage />;
   if (isAuthPath(location)) return status === "signed-in" ? <Redirect to={safeNext(search)} replace /> : <AuthRoutes />;
   if (status !== "signed-in") return <Redirect to={signInPathFor(location, search)} replace />;
   return children;

@@ -9,6 +9,7 @@ import {
   desktopSignInPath,
   forgetDesktopSignIn,
   goToDesktopApp,
+  handoffRequest,
   isDesktopCallback,
   rememberDesktopSignIn,
   signedInForDesktop,
@@ -33,7 +34,8 @@ const FINISHED: Partial<Record<Step, string>> = {
  * that started the request can trade (PKCE). A visitor who arrives already signed in (any other way here, e.g. a link
  * from another site) hands nothing over without clicking Continue. A link with `provider=google` can be sent by anyone,
  * but Google always asks the user to pick the account (the auth service sets prompt=select_account), so it never
- * completes without the user acting in the browser; the code still goes only to this PC's loopback address.
+ * completes without the user acting in the browser; the code still goes only to this PC's loopback address (Android:
+ * this site's App Link, which Android opens only in the Verba app), and is useless without the app's verifier.
  */
 export default function DesktopSignInPage() {
   const { auth } = useServices();
@@ -48,12 +50,12 @@ export default function DesktopSignInPage() {
 
   const handOver = useCallback(async () => {
     if (!link) return;
-    const { port, challenge, state } = link;
+    const request = handoffRequest(link);
     setError(null);
     setStep("sending");
     try {
-      const address = await auth.desktopHandoff({ port, challenge, state });
-      if (!isDesktopCallback(address, port)) throw new AppError("invalid-response", "Not the app's callback address.");
+      const address = await auth.desktopHandoff(request);
+      if (!isDesktopCallback(address, request)) throw new AppError("invalid-response", "Not the app's callback address.");
       forgetDesktopSignIn();
       setStep("done");
       goToDesktopApp(address);

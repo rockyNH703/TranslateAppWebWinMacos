@@ -1,5 +1,5 @@
 import { isRecord } from "@/lib/persist";
-import { isDesktop } from "@/platform/platform";
+import { capacitorBridge, isDesktop } from "@/platform/platform";
 
 /**
  * The oldest desktop shell (src-tauri, its `shell_info` version) that has every native call this web build uses. The
@@ -7,6 +7,8 @@ import { isDesktop } from "@/platform/platform";
  * raise this when the web starts to depend on something a newer shell adds.
  */
 export const MIN_DESKTOP_SHELL_VERSION = "0.2.0";
+/** The same for the Android shell (mobile-shell/, VerbaShell.info version). Android shells update through app distribution. */
+export const MIN_ANDROID_SHELL_VERSION = "0.1.0";
 
 export type ShellStatus = "web" | "current" | "outdated";
 
@@ -23,8 +25,13 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** "web" in a browser; in the desktop app, whether its shell is new enough (a missing `shell_info` means too old). */
+/** "web" in a browser; in the desktop or Android app, whether its shell is new enough (no version answer: too old). */
 export async function shellStatus(): Promise<ShellStatus> {
+  const android = capacitorBridge();
+  if (android?.getPlatform() === "android") {
+    const info: unknown = await android.nativePromise("VerbaShell", "info", {}).catch(() => null);
+    return isRecord(info) && typeof info.version === "string" && compareVersions(info.version, MIN_ANDROID_SHELL_VERSION) >= 0 ? "current" : "outdated";
+  }
   if (!isDesktop()) return "web";
   try {
     const { invoke } = await import("@tauri-apps/api/core");

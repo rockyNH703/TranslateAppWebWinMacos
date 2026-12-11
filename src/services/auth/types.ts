@@ -48,17 +48,14 @@ export interface LinkedAccount {
   providerId: string;
 }
 
-/** What /desktop-sign-in hands to the auth service: the desktop app's loopback port, PKCE challenge and state. */
-export interface DesktopHandoffRequest {
-  challenge: string;
-  state: string;
-  port: number;
-}
+/**
+ * What /desktop-sign-in hands to the auth service: the app's PKCE challenge and state, and where the code goes: the
+ * desktop app's loopback port, or the Android app's App Link on this host (`target: "android"`).
+ */
+export type DesktopHandoffRequest = { challenge: string; state: string } & ({ port: number } | { target: "android" });
 
 /** The link the desktop app opens: the hand-off request, and the provider the user picked in the app (if any). */
-export interface DesktopSignInLink extends DesktopHandoffRequest {
-  provider?: SocialProvider;
-}
+export type DesktopSignInLink = DesktopHandoffRequest & { provider?: SocialProvider };
 
 /** Password rules of the auth service (Better Auth: minPasswordLength 10, maxPasswordLength 128). */
 export const PASSWORD_MIN = 10;

@@ -12,6 +12,11 @@ export default defineConfig([
     "playwright-report",
     "test-results",
     "src-tauri",
+    // Android shell: generated native project, copied web assets, its own dependencies
+    "mobile-shell/android",
+    "mobile-shell/www",
+    "mobile-shell/dist",
+    "mobile-shell/node_modules",
     "design-reference",
   ]),
   {

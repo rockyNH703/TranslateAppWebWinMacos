@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { canUpdateShell, compareVersions, installShellUpdate, MIN_DESKTOP_SHELL_VERSION, readyShellUpdate, shellStatus } from "@/platform/shell";
+import { canUpdateShell, compareVersions, installShellUpdate, MIN_ANDROID_SHELL_VERSION, MIN_DESKTOP_SHELL_VERSION, readyShellUpdate, shellStatus } from "@/platform/shell";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -8,6 +8,7 @@ const asDesktop = () => Object.assign(window, { __TAURI_INTERNALS__: {} });
 
 afterEach(() => {
   delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  delete (window as { Capacitor?: unknown }).Capacitor;
   invoke.mockReset();
 });
 
@@ -73,5 +74,35 @@ describe("shell updates", () => {
     invoke.mockResolvedValue(false);
     expect(await installShellUpdate()).toBe(false);
     expect(invoke).toHaveBeenCalledWith("shell_update_install");
+  });
+});
+
+describe("Android shell compatibility", () => {
+  const asAndroidApp = (answer: () => Promise<unknown>) => {
+    const nativePromise = vi.fn(answer);
+    Object.assign(window, { Capacitor: { getPlatform: () => "android", nativePromise } });
+    return nativePromise;
+  };
+
+  it("accepts a shell at or above the minimum Android version", async () => {
+    const native = asAndroidApp(async () => ({ version: MIN_ANDROID_SHELL_VERSION, platform: "android" }));
+    expect(await shellStatus()).toBe("current");
+    expect(native).toHaveBeenCalledWith("VerbaShell", "info", {});
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an older shell", async () => ({ version: "0.0.9", platform: "android" })],
+    ["a shell without VerbaShell", async () => Promise.reject(Object.assign(new Error("not implemented"), { code: "UNIMPLEMENTED" }))],
+    ["an answer of the wrong shape", async () => "0.1.0"],
+  ])("asks for an update from %s", async (_name, answer) => {
+    asAndroidApp(answer);
+    expect(await shellStatus()).toBe("outdated");
+  });
+
+  it("never offers a self-update: Android shells update through app distribution", async () => {
+    asAndroidApp(async () => ({ version: MIN_ANDROID_SHELL_VERSION, platform: "android" }));
+    expect(await canUpdateShell()).toBe(false);
+    expect(await readyShellUpdate()).toBeNull();
   });
 });

@@ -438,10 +438,11 @@ export function createMockAuthService({
       if (!found) return [{ providerId: "credential" }];
       return [...(found.password === null ? [] : ["credential"]), ...found.providers].map((providerId) => ({ providerId }));
     },
-    async desktopHandoff({ port, state }) {
+    async desktopHandoff(request) {
       await wait();
       requireSession();
-      return `http://127.0.0.1:${port}/callback?${new URLSearchParams({ code: randomText(32, BASE32), state })}`;
+      const query = new URLSearchParams({ code: randomText(32, BASE32), state: request.state });
+      return "port" in request ? `http://127.0.0.1:${request.port}/callback?${query}` : `${window.location.origin}/app/android-callback?${query}`;
     },
     async demoVerifyEmail(email) {
       await wait();

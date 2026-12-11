@@ -3,6 +3,10 @@ import type { DesktopHandoffRequest, DesktopSignInLink } from "@/services/auth/t
 
 /** The web page the desktop app opens in the system browser to borrow this browser's sign-in. */
 export const DESKTOP_SIGN_IN_PATH = "/desktop-sign-in";
+/** The Android app's App Link (auth service: /desktop/handoff with target "android"); the shell claims exactly this path. */
+export const ANDROID_CALLBACK_PATH = "/app/android-callback";
+/** The Android shell's application id (mobile-shell/android); the fallback page opens only this app. */
+export const ANDROID_PACKAGE = "com.verba.translator";
 
 // The auth service's rules: challenge = base64url(SHA-256), state 16–128 URL-safe characters, an unprivileged port.
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
@@ -11,16 +15,29 @@ const PORT = /^[1-9]\d{3,4}$/;
 const MIN_PORT = 1024;
 const MAX_PORT = 65535;
 
-/** The link's port, challenge and state (and `provider=google`, if given), or null when any of them breaks the rules. */
+/**
+ * The link's port (desktop) or `target=android`, its challenge and state (and `provider=google`, if given), or null
+ * when any of them breaks the rules.
+ */
 export function desktopHandoffFrom(search: string): DesktopSignInLink | null {
   const params = new URLSearchParams(search);
   const port = params.get("port") ?? "";
   const challenge = params.get("challenge") ?? "";
   const state = params.get("state") ?? "";
-  if (!PORT.test(port) || !CHALLENGE.test(challenge) || !STATE.test(state)) return null;
+  if (!CHALLENGE.test(challenge) || !STATE.test(state)) return null;
+  const provider = params.get("provider") === "google" ? { provider: "google" as const } : {};
+  if (params.has("target")) {
+    return params.get("target") === "android" && !params.has("port") ? { target: "android", challenge, state, ...provider } : null;
+  }
+  if (!PORT.test(port)) return null;
   const number = Number(port);
   if (number < MIN_PORT || number > MAX_PORT) return null;
-  return { port: number, challenge, state, ...(params.get("provider") === "google" ? { provider: "google" as const } : {}) };
+  return { port: number, challenge, state, ...provider };
+}
+
+/** The hand-off request of a link (without the provider it was opened for). */
+export function handoffRequest(link: DesktopHandoffRequest): DesktopHandoffRequest {
+  return "port" in link ? { port: link.port, challenge: link.challenge, state: link.state } : { target: link.target, challenge: link.challenge, state: link.state };
 }
 
 const FLOW_KEY = "verba.desktop-sign-in";
@@ -61,8 +78,10 @@ export function forgetDesktopSignIn(): void {
 }
 
 /** This page with only its three checked parameters, e.g. as the screen to return to after signing in. */
-export function desktopSignInPath({ port, challenge, state }: DesktopHandoffRequest): string {
-  return `${DESKTOP_SIGN_IN_PATH}?${new URLSearchParams({ port: String(port), challenge, state })}`;
+export function desktopSignInPath(request: DesktopHandoffRequest): string {
+  const { challenge, state } = request;
+  const where: Record<string, string> = "port" in request ? { port: String(request.port) } : { target: request.target };
+  return `${DESKTOP_SIGN_IN_PATH}?${new URLSearchParams({ ...where, challenge, state })}`;
 }
 
 export function signInForDesktopPath(request: DesktopHandoffRequest): string {
@@ -74,9 +93,26 @@ export function isDesktopSignInNext(next: string): boolean {
   return next === DESKTOP_SIGN_IN_PATH || next.startsWith(`${DESKTOP_SIGN_IN_PATH}?`);
 }
 
-/** Only the desktop app's own loopback callback, never another address the server might answer with. */
-export function isDesktopCallback(address: string, port: number): boolean {
-  return address.startsWith(`http://127.0.0.1:${port}/callback?`);
+/** Only the app's own callback (its loopback port, or the Android App Link here), never another address the server might answer with. */
+export function isDesktopCallback(address: string, request: DesktopHandoffRequest): boolean {
+  const callback = "port" in request ? `http://127.0.0.1:${request.port}/callback` : `${window.location.origin}${ANDROID_CALLBACK_PATH}`;
+  return address.startsWith(`${callback}?`);
+}
+
+// The auth service's code: 43 base64url characters.
+const CODE = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * When the browser shows the App Link page instead of handing it to the app (no verified link, links set to open in
+ * the browser): an Android intent link for the Verba app only (explicit package), with the checked code and state.
+ * Null for anything else, so a crafted link can't add intent extras.
+ */
+export function androidReturnLink(search: string): string | null {
+  const params = new URLSearchParams(search);
+  const code = params.get("code") ?? "";
+  const state = params.get("state") ?? "";
+  if (!CODE.test(code) || !STATE.test(state)) return null;
+  return `intent://${window.location.host}${ANDROID_CALLBACK_PATH}?code=${code}&state=${state}#Intent;scheme=https;package=${ANDROID_PACKAGE};end`;
 }
 
 /** Leaves the page for the desktop app's loopback address (the app shows nothing; its tiny page says "close this tab"). */

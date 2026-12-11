@@ -21,7 +21,7 @@ import { languageName } from "@/features/languages/languages";
 import { SPEECH_RATES, type ThemePreference, useSettingsStore } from "@/features/settings/settingsStore";
 import { comboKeys, SHORTCUTS } from "@/features/shortcuts/shortcuts";
 import { useSpeechVoices } from "@/hooks/useSpeechVoices";
-import { os, runtime } from "@/platform/platform";
+import { isAndroidApp, os, runtime } from "@/platform/platform";
 import { isSpeechSynthesisSupported } from "@/services/speech/textToSpeech";
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
@@ -60,6 +60,7 @@ const THEMES: Array<{ value: ThemePreference; label: string; icon: typeof SunIco
 const RATE_LABELS: Record<number, string> = { 0.75: "Slow", 1: "Normal", 1.25: "Fast" };
 
 function platformName(): string {
+  if (isAndroidApp()) return "Android app";
   if (runtime === "web") return "Web browser";
   return os === "macos" ? "macOS desktop" : os === "windows" ? "Windows desktop" : "Desktop";
 }
