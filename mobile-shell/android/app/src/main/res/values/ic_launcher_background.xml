@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app-icon.svg's tile colour -->
+    <color name="ic_launcher_background">#15171A</color>
+    <!-- DESIGN_SYSTEM.md background token (light; dark in values-night) -->
+    <color name="splash_background">#FFFFFF</color>
+</resources>

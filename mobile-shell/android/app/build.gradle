@@ -1,0 +1,80 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+
+// The hosted Verba web app this shell opens (https origin, no port or path): passed by scripts/android-build.mjs.
+def frontendUrl = (findProperty('verbaFrontendUrl') ?: '').toString()
+if (!(frontendUrl ==~ /https:\/\/[a-z0-9.-]+/)) {
+    throw new GradleException("Set -PverbaFrontendUrl=https://<host> (npm run android:build in mobile-shell/ does)")
+}
+
+android {
+    namespace = "com.verba.translator"
+    compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig = true
+    }
+    defaultConfig {
+        // Placeholder identity, like the desktop's com.verba.translator: permanent once published (docs/ANDROID.md).
+        applicationId "com.verba.translator"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        // The web compares versionName with MIN_ANDROID_SHELL_VERSION (src/platform/shell.ts).
+        versionCode 1
+        versionName "0.1.0"
+        buildConfigField "String", "VERBA_FRONTEND_URL", "\"${frontendUrl}\""
+        manifestPlaceholders = [verbaHost: frontendUrl.substring('https://'.length())]
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Release key: %USERPROFILE%/.verba/android (the build script passes its path and DPAPI-protected password).
+    signingConfigs {
+        release {
+            storeFile = System.getenv('VERBA_ANDROID_KEYSTORE') ? file(System.getenv('VERBA_ANDROID_KEYSTORE')) : null
+            storePassword = System.getenv('VERBA_ANDROID_KEYSTORE_PASSWORD')
+            keyAlias = 'verba'
+            keyPassword = System.getenv('VERBA_ANDROID_KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        debug {
+            // Installs beside the release app; its App Link is not verified (debug key), so Google sign-in needs release.
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig = System.getenv('VERBA_ANDROID_KEYSTORE') ? signingConfigs.release : null
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    // Auth Tab (Chrome 137+) and Custom Tabs for the browser sign-in.
+    implementation "androidx.browser:browser:1.10.0"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
