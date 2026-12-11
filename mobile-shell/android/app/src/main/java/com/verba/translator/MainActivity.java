@@ -1,6 +1,7 @@
 package com.verba.translator;
 
 import android.os.Bundle;
+import android.webkit.CookieManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
@@ -49,5 +50,13 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         );
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        // The WebView writes cookies to disk on a timer (about 30 s): leaving the app right after signing in and
+        // then having it killed (swiped away, low memory) would lose the session. Write them now.
+        CookieManager.getInstance().flush();
     }
 }
