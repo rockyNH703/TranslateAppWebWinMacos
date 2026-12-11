@@ -147,13 +147,14 @@ test("the delete-account dialog has no serious accessibility violations", async 
   expect(await seriousViolations(page, "[role=alertdialog]")).toEqual([]);
 });
 
+// One test per screen and width: all seven screens in one test took 23 s of the 30 s budget on mobile WebKit at 1440px.
 for (const width of [320, 390, 768, 1440]) {
-  test(`auth screens have no horizontal overflow at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    for (const path of AUTH_PAGES) {
+  for (const path of AUTH_PAGES) {
+    test(`${path} has no horizontal overflow at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
       await page.goto(path);
       await expect(page.locator("main h1")).toBeVisible();
       expect(await horizontalOverflow(page), `${path} at ${width}px`).toBeLessThanOrEqual(0);
-    }
-  });
+    });
+  }
 }

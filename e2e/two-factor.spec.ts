@@ -134,7 +134,8 @@ test("Google and Apple buttons show when offered, fit 320px, and sign in (demo)"
   }
 
   await page.goto("/sign-in?error=oauth");
-  await expect(page.getByRole("status")).toHaveText("Sign-in with Google or Apple didn't finish. Try again.");
+  // The page's own status line, not the social block's (empty) screen-reader one, which appears once providers load.
+  await expect(page.getByRole("status").filter({ hasText: "Sign-in with Google or Apple" })).toHaveText("Sign-in with Google or Apple didn't finish. Try again.");
 
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect(page.getByLabel("Text to translate")).toBeVisible();
