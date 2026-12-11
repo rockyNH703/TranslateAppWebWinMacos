@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { AuthLayout, FormAlert, StatusNote } from "@/features/auth/AuthLayout";
 import { authErrorMessage } from "@/features/auth/authMessages";
 import {
+  appNameFor,
   desktopHandoffFrom,
   desktopSignInPath,
   forgetDesktopSignIn,
@@ -17,15 +18,12 @@ import {
 } from "@/features/auth/desktopHandoff";
 import { endIfSignedOut, useSessionStore } from "@/features/auth/sessionStore";
 import { PROVIDER_NAMES, startSocialRedirect } from "@/features/auth/socialRedirect";
-import { DESKTOP_APP_NAME } from "@/platform/platform";
 import { AppError, toAppError } from "@/services/errors";
 
 type Step = "confirm" | "sending" | "done" | "cancelled" | "invalid";
 
-const FINISHED: Partial<Record<Step, string>> = {
-  done: `You're signed in on ${DESKTOP_APP_NAME}. You can close this tab.`,
-  cancelled: "Cancelled. You can close this tab.",
-};
+const finishedNote = (step: Step, appName: string): string | undefined =>
+  step === "done" ? `You're signed in on ${appName}. You can close this tab.` : step === "cancelled" ? "Cancelled. You can close this tab." : undefined;
 
 /**
  * Opened by the desktop app in the system browser. `provider=google` (the user clicked Continue with Google in the
@@ -98,7 +96,7 @@ export default function DesktopSignInPage() {
   if (link.provider) {
     const name = PROVIDER_NAMES[link.provider];
     return (
-      <AuthLayout title={`Sign in to ${DESKTOP_APP_NAME}`} description={error ? "Start again from the Verba app." : `Opening ${name}…`}>
+      <AuthLayout title={`Sign in to ${appNameFor(link)}`} description={error ? "Start again from the Verba app." : `Opening ${name}…`}>
         {error && <FormAlert>{error}</FormAlert>}
       </AuthLayout>
     );
@@ -108,11 +106,12 @@ export default function DesktopSignInPage() {
     return <Redirect to={signInForDesktopPath(link)} replace />;
   }
 
-  const finished = FINISHED[step];
+  const appName = appNameFor(link);
+  const finished = finishedNote(step, appName);
   const sending = step === "sending" || (automatic && step === "confirm" && !error);
   return (
     <AuthLayout
-      title={`Sign in to ${DESKTOP_APP_NAME}`}
+      title={`Sign in to ${appName}`}
       description={
         <p>
           Signed in as <strong className="font-bold break-all text-foreground">{email}</strong>.
@@ -120,7 +119,7 @@ export default function DesktopSignInPage() {
       }
     >
       <div className="flex flex-col gap-4">
-        {!finished && sending && <StatusNote>Signing you in to {DESKTOP_APP_NAME}…</StatusNote>}
+        {!finished && sending && <StatusNote>Signing you in to {appName}…</StatusNote>}
         {!finished && !sending && (
           <>
             {error && <FormAlert>{error}</FormAlert>}

@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/app/App";
-import { desktopHandoffFrom, goToDesktopApp, isDesktopCallback } from "@/features/auth/desktopHandoff";
+import { appNameFor, appNameForNext, desktopHandoffFrom, goToDesktopApp, isDesktopCallback } from "@/features/auth/desktopHandoff";
 import { useSessionStore } from "@/features/auth/sessionStore";
 import { waitForAndroidSignIn } from "@/platform/androidAuth";
 import { waitForBrowserSignIn } from "@/platform/desktopAuth";
@@ -102,6 +102,16 @@ describe("iOS sign-in link", () => {
     const address = `${window.location.origin}/app/ios-callback?`;
     await waitFor(() => expect(goToDesktopApp).toHaveBeenCalledWith(expect.stringContaining(address)));
     expect(vi.mocked(goToDesktopApp).mock.calls[0][0].startsWith(address)).toBe(true);
+  });
+
+  it("names the app from the link's target, not the browser (an iPad's Safari says Macintosh)", async () => {
+    expect(appNameFor({ target: "ios", challenge: CHALLENGE, state: STATE })).toBe("Verba for iOS");
+    expect(appNameFor({ target: "android", challenge: CHALLENGE, state: STATE })).toBe("Verba for Android");
+    expect(appNameForNext(`/desktop-sign-in${QUERY}`)).toBe("Verba for iOS");
+    expect(appNameForNext("/history")).toBeNull();
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15");
+    renderAt(`/desktop-sign-in${QUERY}`, testAuth(false));
+    expect(await screen.findByText("Sign in to continue to Verba for iOS.")).toBeInTheDocument();
   });
 
   it("says to finish in the app when a browser shows the callback itself", async () => {

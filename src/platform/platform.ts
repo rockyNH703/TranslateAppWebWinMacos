@@ -42,17 +42,11 @@ export function detectOs(userAgent: string = typeof navigator === "undefined" ? 
 
 export const runtime: Runtime = isDesktop() ? "desktop" : "web";
 export const os: OsFamily = detectOs();
-/** iPhone and iPad user agents (an iPad in Safari's desktop mode says Macintosh and gets "Verba for Mac"). */
-const IOS_DEVICE = /iPhone|iPad|iPod/;
-/** The native app as people know it on this device (the web page that hands it a sign-in runs on the same one). */
-export const DESKTOP_APP_NAME =
-  typeof navigator !== "undefined" && IOS_DEVICE.test(navigator.userAgent)
-    ? "Verba for iOS"
-    : os === "macos"
-      ? "Verba for Mac"
-      : os === "android"
-        ? "Verba for Android"
-        : "Verba for Windows";
+/**
+ * The native app this page runs in (the iOS app's web view reports a Mac user agent on iPad, so it is asked directly).
+ * The hand-off pages name the app from their link's target instead (appNameFor in features/auth/desktopHandoff.ts).
+ */
+export const DESKTOP_APP_NAME = isIosApp() ? "Verba for iOS" : os === "macos" ? "Verba for Mac" : os === "android" ? "Verba for Android" : "Verba for Windows";
 
 /** The primary modifier: Cmd on macOS, Ctrl elsewhere. */
 export function modifierLabel(family: OsFamily = os): string {

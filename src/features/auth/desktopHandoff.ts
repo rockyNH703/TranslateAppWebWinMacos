@@ -1,4 +1,5 @@
 import { SIGN_IN_PATH } from "@/features/auth/routes";
+import { os } from "@/platform/platform";
 import type { DesktopHandoffRequest, DesktopSignInLink } from "@/services/auth/types";
 
 /** The web page the desktop app opens in the system browser to borrow this browser's sign-in. */
@@ -36,6 +37,19 @@ export function desktopHandoffFrom(search: string): DesktopSignInLink | null {
   const number = Number(port);
   if (number < MIN_PORT || number > MAX_PORT) return null;
   return { port: number, challenge, state, ...provider };
+}
+
+/** The app a hand-off link signs in, from its target (never the user agent: an iPad's browser says Macintosh). */
+export function appNameFor(link: DesktopHandoffRequest): string {
+  if ("port" in link) return os === "macos" ? "Verba for Mac" : "Verba for Windows";
+  return link.target === "ios" ? "Verba for iOS" : "Verba for Android";
+}
+
+/** The app a sign-in that returns to `next` (the hand-off page) is for; null when `next` is not that page. */
+export function appNameForNext(next: string): string | null {
+  if (!isDesktopSignInNext(next)) return null;
+  const link = desktopHandoffFrom(next.slice(DESKTOP_SIGN_IN_PATH.length));
+  return link ? appNameFor(link) : "the Verba app";
 }
 
 /** The hand-off request of a link (without the provider it was opened for). */

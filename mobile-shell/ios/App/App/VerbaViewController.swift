@@ -1,7 +1,10 @@
 import Capacitor
+import OSLog
 import UIKit
 import VerbaShellPolicy
 import WebKit
+
+private let log = Logger(subsystem: "com.verba.translator", category: "shell")
 
 /// Verba for iOS (docs/IOS.md): Capacitor's web view on the hosted Verba web app (capacitor.config.json server.url,
 /// written by scripts/ios-build.mjs), locked to that origin by ShellNavigation, with one native plugin (VerbaShell;
@@ -13,25 +16,31 @@ final class VerbaViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
-        guard let bridge, let webView = self.webView, let capacitor = webView.navigationDelegate as? WebViewDelegationHandler else {
-            fatalError("Capacitor's web view isn't ready")
+        guard let bridge, let webView = self.webView else {
+            log.fault("Capacitor loaded without a bridge or web view")
+            return
         }
-        let origin = bridge.config.serverURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard let policy = ShellPolicy(frontend: origin) else {
-            fatalError("capacitor.config.json server.url must be the https frontend origin (scripts/ios-build.mjs)")
-        }
-        let navigation = ShellNavigation(policy: policy, capacitor: capacitor)
-        self.navigation = navigation
-        webView.navigationDelegate = navigation
-        webView.uiDelegate = navigation
         // Inspectable in Safari's Web Inspector only in debug builds (Capacitor's default too; stated here so a release can't drift).
         #if DEBUG
         webView.isInspectable = true
         #else
         webView.isInspectable = false
         #endif
-        bridge.registerPluginInstance(VerbaShellPlugin(policy: policy))
         bridge.registerPluginInstance(NoWebViewPlugin())
+        // Capacitor 9.1.1 (CAPBridgeViewController.loadView) sets its WebViewDelegationHandler as the web view's delegates
+        // in prepareWebView, before this method runs, and serverURL is the config's server.url. Should either ever
+        // change, the app keeps Capacitor's own navigation rules and has no VerbaShell (the web then shows its "update
+        // the app" notice and no Google sign-in) rather than crashing.
+        let origin = bridge.config.serverURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let capacitor = webView.navigationDelegate as? WebViewDelegationHandler, let policy = ShellPolicy(frontend: origin) else {
+            log.fault("Verba's navigation guard is not installed: unexpected Capacitor delegate or server.url")
+            return
+        }
+        let navigation = ShellNavigation(policy: policy, capacitor: capacitor)
+        self.navigation = navigation
+        webView.navigationDelegate = navigation
+        webView.uiDelegate = navigation
+        bridge.registerPluginInstance(VerbaShellPlugin(policy: policy))
     }
 }
 
