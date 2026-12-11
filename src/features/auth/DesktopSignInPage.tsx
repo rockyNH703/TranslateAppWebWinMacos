@@ -31,7 +31,9 @@ const FINISHED: Partial<Record<Step, string>> = {
  * app): straight to Google. Signed out: sign in first. Once this tab has signed the user in for this request, the
  * session goes to the app without a click: a one-time code through the app's loopback address, which only the app
  * that started the request can trade (PKCE). A visitor who arrives already signed in (any other way here, e.g. a link
- * from another site) hands nothing over without clicking Continue.
+ * from another site) hands nothing over without clicking Continue. A link with `provider=google` can be sent by anyone,
+ * but Google always asks the user to pick the account (the auth service sets prompt=select_account), so it never
+ * completes without the user acting in the browser; the code still goes only to this PC's loopback address.
  */
 export default function DesktopSignInPage() {
   const { auth } = useServices();
