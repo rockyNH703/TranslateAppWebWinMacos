@@ -4336,6 +4336,10 @@ dependencies = [
 name = "verba"
 version = "0.3.2"
 dependencies = [
+ "block2",
+ "objc2",
+ "objc2-foundation",
+ "objc2-web-kit",
  "serde",
  "serde_json",
  "tauri",

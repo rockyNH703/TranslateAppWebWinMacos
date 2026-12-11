@@ -66,19 +66,24 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     }
     let view_menu = view_builder.separator().fullscreen().build()?;
 
+    // Close Window (⌘W) is in File; here the Mac standard: Minimize, Zoom, Bring All to Front.
     let window_menu = SubmenuBuilder::new(app, "Window")
         .minimize()
         .maximize()
         .separator()
-        .close_window()
+        .bring_all_to_front()
         .build()?;
 
     let menu = MenuBuilder::new(app)
         .items(&[&app_menu, &file_menu, &edit_menu, &view_menu, &window_menu])
         .build()?;
     app.set_menu(menu)?;
+    // macOS lists the open windows in this menu.
+    window_menu.set_as_windows_menu_for_nsapp()?;
 
     app.on_menu_event(|app, event| {
+        // The window may be closed to the Dock: a page or action from the menu brings it back first.
+        crate::shell::show_main_window(app);
         let _ = app.emit("menu", event.id().0.as_str());
     });
     Ok(())

@@ -5,5 +5,10 @@
   <!-- Required with the hardened runtime (needed for notarization) to record from the microphone. -->
   <key>com.apple.security.device.audio-input</key>
   <true/>
+  <!-- Outgoing connections (the web app, the update channel). Only enforced inside the App Sandbox, which a Developer
+       ID app like Verba does not use; kept so the intent is explicit. Under the sandbox, the 127.0.0.1 sign-in listener
+       (desktop_auth.rs) would also need com.apple.security.network.server. -->
+  <key>com.apple.security.network.client</key>
+  <true/>
 </dict>
 </plist>

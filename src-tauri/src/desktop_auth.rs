@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 
 const EVENT: &str = "desktop-auth";
 const WAIT: Duration = Duration::from_mins(5);
@@ -201,10 +201,10 @@ pub fn desktop_auth_listen(app: AppHandle, listener: State<'_, Listener>, state:
     listener.replace(Some(Arc::clone(&cancel)));
     thread::spawn(move || {
         let outcome = serve(&socket, &state, &cancel, Instant::now() + WAIT);
-        if let (Outcome::Code { .. }, Some(window)) = (&outcome, app.get_webview_window("main")) {
-            // Back to Verba from the browser (Windows may only flash the taskbar button instead).
-            let _ = window.unminimize();
-            let _ = window.set_focus();
+        if let Outcome::Code { .. } = &outcome {
+            // Back to Verba from the browser (Windows may only flash the taskbar button instead; on macOS the window
+            // may have been closed to the Dock meanwhile).
+            crate::shell::show_main_window(&app);
         }
         // Fails only when the webview is gone (the app is closing): there is no one left to tell.
         let _ = app.emit(EVENT, outcome);

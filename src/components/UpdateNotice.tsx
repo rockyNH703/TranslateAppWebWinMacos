@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useShellStatus } from "@/hooks/useShellStatus";
 import { cn } from "@/lib/utils";
-import { DESKTOP_APP_NAME } from "@/platform/platform";
+import { DESKTOP_APP_NAME, os } from "@/platform/platform";
 import { canUpdateShell, installShellUpdate, onShellUpdateReady, readyShellUpdate } from "@/platform/shell";
 
 type Install = "idle" | "installing" | "failed" | "latest";
@@ -68,7 +68,8 @@ export function UpdateNotice({ className }: { className?: string }) {
               <strong className="font-bold">
                 {DESKTOP_APP_NAME} {ready} is ready.
               </strong>{" "}
-              It installs when you close the app.
+              {/* On a Mac, closing the window keeps the app running (src-tauri/src/lib.rs). */}
+              {os === "macos" ? "It installs when you quit Verba." : "It installs when you close the app."}
             </>
           ) : (
             <>

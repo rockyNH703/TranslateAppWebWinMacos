@@ -8,6 +8,13 @@ const invoke = vi.hoisted(() => vi.fn());
 const listen = vi.hoisted(() => vi.fn(async () => () => undefined));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
+const platformOs = vi.hoisted(() => ({ value: "windows" }));
+vi.mock("@/platform/platform", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  get os() {
+    return platformOs.value;
+  },
+}));
 
 /** A desktop shell answering `commands` (a missing command rejects, like an older shell). */
 function shell(commands: Record<string, () => unknown>) {
@@ -28,6 +35,7 @@ function show() {
 }
 
 afterEach(() => {
+  platformOs.value = "windows";
   delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
   invoke.mockReset();
 });
@@ -55,6 +63,13 @@ describe("UpdateNotice", () => {
     expect(invoke).toHaveBeenCalledWith("shell_update_install");
     expect(await screen.findByText("Couldn't update. Check your connection and try again.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Restart now" })).toBeEnabled();
+  });
+
+  it("on a Mac, says the update installs when Verba quits (closing the window keeps it running)", async () => {
+    platformOs.value = "macos";
+    shell({ shell_info: () => ({ version: "0.3.2" }), shell_update_status: () => ({ ready: "0.3.3" }) });
+    show();
+    expect(await screen.findByText(/It installs when you quit Verba\./)).toBeVisible();
   });
 
   it("tells an old shell without updates to install the latest version, with no button", async () => {

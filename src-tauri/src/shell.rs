@@ -5,11 +5,13 @@
 
 use serde::Serialize;
 use tauri::webview::NewWindowResponse;
-use tauri::{App, AppHandle, Url, WebviewWindowBuilder};
+use tauri::{App, AppHandle, Manager, Url, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
 const MAIN_WINDOW: &str = "main";
 const CONFIG_KEY: &str = "verba-shell";
+/// The bundled loader's start page, where this platform serves it (see `is_loader`).
+const LOADER_PAGE: &str = if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Navigation {
@@ -74,7 +76,7 @@ pub(crate) fn open_main_window(app: &App) -> Result<(), Box<dyn std::error::Erro
     let dev = tauri::is_dev();
     let navigating = app.handle().clone();
     let opening = app.handle().clone();
-    let window = WebviewWindowBuilder::from_config(app, &config)?
+    let builder = WebviewWindowBuilder::from_config(app, &config)?
         .on_navigation(move |url| match classify(url, guarded.as_ref(), dev) {
             Navigation::Allow => true,
             Navigation::External => {
@@ -89,8 +91,15 @@ pub(crate) fn open_main_window(app: &App) -> Result<(), Box<dyn std::error::Erro
                 open_in_browser(&opening, &url);
             }
             NewWindowResponse::Deny
-        })
-        .build()?;
+        });
+    // macOS: WKWebView would grant every capture request; Verba only records from the microphone (a camera request
+    // would even end the app, which has no camera usage text in Info.plist).
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_permission_request(|_, kind| match kind {
+        tauri::webview::PermissionKind::Microphone => tauri::webview::PermissionResponse::Allow,
+        _ => tauri::webview::PermissionResponse::Deny,
+    });
+    let window = builder.build()?;
     if let Err(error) = keep_on_screen(&window) {
         eprintln!("Verba couldn't fit its window to the screen: {error}");
     }
@@ -98,9 +107,22 @@ pub(crate) fn open_main_window(app: &App) -> Result<(), Box<dyn std::error::Erro
     if let Some(frontend) = frontend {
         show_own_page_on_load_failure(&window, frontend)?;
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    if let Some(frontend) = frontend {
+        crate::macos_load::show_own_page_on_load_failure(&window, frontend)?;
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = (window, frontend);
     Ok(())
+}
+
+/// Brings the main window back: launched again (single instance), or the Dock icon clicked on macOS.
+pub(crate) fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 /// A screen rectangle in physical pixels.
@@ -159,12 +181,13 @@ pub(crate) fn load_failed(success: bool, cancelled: bool, http_status: i32) -> b
 /// The bundled loader as Verba's error page: it says what is wrong, keeps retrying, and then returns to `failed`
 /// (`retry`); `attempt` (consecutive failures) sets how long it waits before the first retry.
 pub(crate) fn error_page(failed: &Url, attempt: u32) -> Url {
-    let mut page = Url::parse("http://tauri.localhost/index.html").expect("constant URL");
+    let mut page = Url::parse(LOADER_PAGE).expect("constant URL");
     page.query_pairs_mut().append_pair("retry", failed.as_str()).append_pair("attempt", &attempt.to_string());
     page
 }
 
-/// Windows: `WebView2` would show its own error page; the window goes to Verba's instead (see `error_page`). Only for
+/// Windows: `WebView2` would show its own error page; the window goes to Verba's instead (see `error_page`; macOS:
+/// `macos_load.rs`). Only for
 /// a navigation to the web app itself, judged by that navigation's own address: a navigation the guard cancels (another
 /// site) also ends "unsuccessful" while the window still shows the web app.
 #[cfg(windows)]

@@ -32,6 +32,13 @@ tauri-plugin-updater = "=2.14.1"
 webview2-com = "0.39"
 windows-core = "0.62"
 
+# The WebKit objects wry already uses (same versions): Verba's own page when the web app fails to load (macos_load.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "=0.6.2"
+objc2 = "=0.6.5"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSDictionary", "NSError", "NSString", "NSURL", "NSURLError", "NSURLResponse"] }
+objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKNavigation", "WKNavigationDelegate", "WKNavigationResponse", "WKWebView"] }
+
 [profile.release]
 # Small, fast binaries: the app should feel light.
 codegen-units = 1

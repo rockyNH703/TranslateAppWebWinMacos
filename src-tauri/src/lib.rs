@@ -1,18 +1,18 @@
 //! Native shell for Verba: a window around the hosted Verba web app (`shell.rs`), plus what the web app can't do by
 //! itself: sign-in through the system browser (`desktop_auth.rs`), signed updates of the shell (`updater.rs`), one
-//! instance, remembered window size and position, and the macOS menu bar.
+//! instance, remembered window size and position, and on macOS the menu bar, the error page (`macos_load.rs`) and the
+//! Mac window lifecycle (closing the window keeps Verba in the Dock; the Dock icon brings it back).
 
 #[cfg(desktop)]
 mod desktop_auth;
+#[cfg(target_os = "macos")]
+mod macos_load;
 #[cfg(target_os = "macos")]
 mod menu;
 #[cfg(desktop)]
 mod shell;
 #[cfg(desktop)]
 mod updater;
-
-#[cfg(desktop)]
-use tauri::Manager;
 
 /// Starts Verba.
 ///
@@ -25,15 +25,14 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         // Registered first: launching Verba again focuses the open window instead of starting a second copy.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
-        }))
-        // Saves and restores the window's size, position and maximised state between launches.
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| shell::show_main_window(app)))
+        // Saves and restores the window's size, position and maximised state between launches. Not whether it was
+        // visible: on macOS the window may be hidden (closed) when Verba quits, and must still open next time.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(tauri_plugin_window_state::StateFlags::all() - tauri_plugin_window_state::StateFlags::VISIBLE)
+                .build(),
+        )
         // Opens the browser sign-in page and every link that leaves the web app.
         .plugin(tauri_plugin_opener::init())
         // Shell updates; the web app reaches them only through updater.rs's two commands.
@@ -48,6 +47,18 @@ pub fn run() {
             updater::shell_update_status,
             updater::shell_update_install
         ]);
+
+    // macOS: closing the window hides it and Verba stays in the Dock (Quit, ⌘Q, ends it), like other Mac apps. Not in
+    // full screen, where a hidden window would leave an empty Space behind: there closing quits.
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_window_event(|window, event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            if !window.is_fullscreen().unwrap_or(false) {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        }
+    });
 
     builder
         .setup(|app| {
@@ -65,10 +76,14 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Verba")
         .run(|app, event| {
-            // A verified update waiting to install goes in as Verba closes.
             #[cfg(desktop)]
-            if let tauri::RunEvent::Exit = event {
-                updater::install_on_exit(app);
+            match event {
+                // A verified update waiting to install goes in as Verba closes.
+                tauri::RunEvent::Exit => updater::install_on_exit(app),
+                // macOS: the Dock icon clicked (or the app opened again) while its window is hidden or minimised.
+                #[cfg(target_os = "macos")]
+                tauri::RunEvent::Reopen { .. } => shell::show_main_window(app),
+                _ => {}
             }
             #[cfg(not(desktop))]
             let _ = (app, event);

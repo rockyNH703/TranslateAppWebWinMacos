@@ -84,7 +84,8 @@ pub fn start(app: &AppHandle) {
     });
 }
 
-/// On exit: installs a waiting update without reopening Verba (the installer shows a small progress window).
+/// On exit: installs a waiting update without reopening Verba (Windows: the installer shows a small progress window;
+/// macOS: the app bundle is replaced in place, asking for an administrator only when the user can't write to it).
 pub fn install_on_exit(app: &AppHandle) {
     let Some(ready) = app.state::<Updates>().lock().take() else { return };
     if let Err(error) = ready.update.restart_after_install(false).install(&ready.bytes) {
@@ -99,8 +100,8 @@ pub fn shell_update_status(updates: State<'_, Updates>) -> UpdateStatus {
 }
 
 /// Installs the newest version now and reopens Verba (fetching it first if needed). Windows: the app exits once the
-/// installer starts, so this returns only on failure (the update stays ready for the next try) or with `false` when
-/// there is nothing newer.
+/// installer starts; macOS: the bundle is replaced, then Verba restarts into it. So this returns only on failure (the
+/// update stays ready for the next try) or with `false` when there is nothing newer.
 #[tauri::command]
 pub async fn shell_update_install(app: AppHandle) -> Result<bool, String> {
     let failed = |error: tauri_plugin_updater::Error| format!("update failed: {error}");
@@ -113,5 +114,8 @@ pub async fn shell_update_install(app: AppHandle) -> Result<bool, String> {
         *updates.lock() = Some(ready);
         return Err(failed(error));
     }
+    // macOS keeps running the old code after replacing the bundle.
+    #[cfg(target_os = "macos")]
+    app.request_restart();
     Ok(true)
 }
