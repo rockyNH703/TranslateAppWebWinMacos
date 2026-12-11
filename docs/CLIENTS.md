@@ -1,8 +1,9 @@
 # Verba clients: one hosted web app, thin native shells
 
 Status 2026-12-11: Web live; **Windows shell implemented** (this document's reference implementation); **Android shell
-implemented** (`mobile-shell/`, [ANDROID.md](ANDROID.md); not yet built into an APK: needs JDK 21); macOS and iOS
-documented here, not built. Owner direction 2026-12-10: the hosted React app is the single source of UI and
+implemented** (`mobile-shell/`, [ANDROID.md](ANDROID.md); not yet built into an APK: needs JDK 21); **macOS shell
+implemented** (same Tauri shell, [MACOS.md](MACOS.md); not yet built, signed or run: needs a Mac); iOS documented here,
+not built. Owner direction 2026-12-10: the hosted React app is the single source of UI and
 features; each platform is a thin, locked-down wrapper around it.
 
 ## 1. The model
@@ -11,7 +12,7 @@ features; each platform is a thin, locked-down wrapper around it.
             https://<host>/          (edge: nginx; one origin for UI, /v1/auth, /v1 gateway, /v1/asr/realtime)
                  │
    ┌─────────────┼──────────────────┬──────────────────────┐
- browser     Windows shell       macOS shell (later)    Android shell          iOS shell (later)
+ browser     Windows shell       macOS shell            Android shell          iOS shell (later)
              Tauri 2 + WebView2   Tauri 2 + WKWebView    Capacitor 9 + WebView  Capacitor + WKWebView
 ```
 
@@ -77,17 +78,17 @@ The same mechanism serves the browser and every shell: a service worker in the w
 truth. Translation itself needs the server; offline features (saved phrases, history) would be stored in the web app's
 own storage (IndexedDB) first, and only move behind a native command if the platform storage is needed.
 
-## 6. Adding macOS (Tauri, same shell)
+## 6. macOS (Tauri, same shell; implemented, details in [MACOS.md](MACOS.md))
 
-1. Build `src-tauri/` on a Mac: `VERBA_FRONTEND_URL=https://<host> npm run desktop:build:release` (DMG/app bundle).
-2. Nothing in the web app changes: `isDesktop()` and the browser sign-in already apply. The start page's origin is
-   `tauri://localhost` (already accepted by the edge and the account service); IPC uses `ipc://localhost` (`ipc:` is in
-   the CSP).
-3. Port the menu (`src-tauri/src/menu.rs`: History/Saved items call routes in the hosted app via an event), add
-   `"macOS"` to the remote capability's platforms if restricted, check the navigation guard and loopback listener on
-   macOS (same Rust code).
-4. Sign with a Developer ID certificate and notarize (required for Gatekeeper); then the update channel decision.
-5. Tests: the Windows E2E list (§8) on macOS (WKWebView has no CDP: drive it with `tauri-driver`/WebDriver or the
+1. Same `src-tauri/` code; nothing in the web app changes: `isDesktop()`, the browser sign-in and "Verba for Mac" copy
+   already apply. The start page's origin is `tauri://localhost` (already accepted by the edge and the account
+   service); IPC uses `ipc://localhost` (`ipc:` is in the CSP).
+2. Mac-only shell parts: Verba's error page on WKWebView (`src-tauri/src/macos_load.rs`), the menu bar
+   (`menu.rs`: History/Saved and the other pages emit `menu` events the hosted app routes), close-to-Dock and
+   Dock-click reopen, microphone usage text and entitlements, restart after an update.
+3. Build, sign (Developer ID), notarize, staple and verify on a Mac with `npm run desktop:build:release`
+   (universal `.app`/`.dmg`); update channels `darwin-aarch64` / `darwin-x86_64` (same signed `.app.tar.gz`).
+4. Tests: the manual test plan in MACOS.md (WKWebView has no CDP: drive it with `tauri-driver`/WebDriver or the
    app's own Playwright web tests plus manual shell checks).
 
 ## 7. Android (built) and iOS (Capacitor shells)
