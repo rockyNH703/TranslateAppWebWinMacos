@@ -1,6 +1,6 @@
 [package]
 name = "verba"
-version = "0.3.1"
+version = "0.3.2"
 description = "Verba for Windows and macOS: a thin shell around the hosted Verba web app"
 authors = ["Verba"]
 edition = "2021"
