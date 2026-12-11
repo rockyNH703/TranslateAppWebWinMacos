@@ -82,9 +82,10 @@ alternating translated bubbles. 4. Settings → Sign out (all tabs) or Delete ac
 - Production on the shared VM 10.1.50.94 as an isolated `translateapp` compose project; NetSec AI and PadhAI untouched.
 - Web build is same-origin (works with the changing quick-tunnel name); desktop/mobile need a stable hostname.
 - Desktop = thin shell around the hosted web app (owner, 2026-12-10): UI and features reach Windows with web deploys;
-  only shell changes (Rust, native bridge, loader, navigation guard, frontend address) need a new installer. The session
-  is the web's HttpOnly cookie in the WebView2 profile; Google / Apple sign-in runs in the system browser and is handed
-  back with PKCE and a confirmation code shown on both sides.
+  only shell changes (Rust, native bridge, loader, navigation guard, frontend address) need a new shell release, which
+  installed apps (0.3.0+) download, verify (minisign) and install themselves. The session is the web's HttpOnly cookie
+  in the WebView2 profile; Google / Apple sign-in runs in the system browser and comes back on its own with PKCE (no
+  confirmation code since 2026-12-11, owner).
 - One hosted web app, thin native shells for every platform (owner, 2026-12-10): macOS reuses the Tauri shell;
   Android / iOS would be Capacitor shells around the same hosted app. Not built; how to add them, the store-policy and
   sign-in questions to settle first, and how this relates to the separate Expo app: [docs/CLIENTS.md](docs/CLIENTS.md).
@@ -101,7 +102,8 @@ alternating translated bubbles. 4. Settings → Sign out (all tabs) or Delete ac
 - Production address is a Cloudflare quick tunnel: it changes on tunnel/VM restart (web follows it; desktop/mobile cannot).
 - Only 13 languages translatable (provider limit); the 104-language catalogue is filtered in live mode.
 - No alert destination configured; health checks log on the VM only.
-- Desktop installers unsigned (SmartScreen / Gatekeeper warnings).
+- Desktop installers not Authenticode-signed (SmartScreen / Gatekeeper warnings) until a code-signing certificate
+  exists; updates are signed with the update key regardless.
 - Mobile UI predates web-first and diverges in accent values, tabs and extra screens (DESIGN_SYSTEM §9); it still has
   history/phrasebook and anonymous sessions, which P2 removes.
 - Demo mode keeps demo accounts in memory (only the signed-in user survives a reload of the tab) and sends no email.

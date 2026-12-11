@@ -28,9 +28,9 @@ features; each platform is a thin, locked-down wrapper around it.
 |---|---|---|
 | Screens, features, copy, design, translations of the UI, sign-in screens, API calls, bug fixes in React code | web deploy (`npm run deploy:translate` in the gateway repo) | nothing: next app start or reload |
 | Auth and gateway behaviour | server deploy (same command) | nothing |
-| Native bridge commands, IPC permissions, navigation allow-list, start/offline page, the hosted URL, app name, icon, window behaviour, WebView settings, the shell version | a new shell build (Windows installer; later DMG, store builds) | install the update |
+| Native bridge commands, IPC permissions, navigation allow-list, start/offline page, the hosted URL, app name, icon, window behaviour, WebView settings, the shell version | a new shell build, published on the update channel (Windows: signed installer + `latest.json`, `push-desktop.sh`; later DMG, store builds) | nothing on Windows 0.3.0+ (installs when the app closes, or **Restart now**) |
 | Roll back the UI | `npm run rollback:translate` (previous release; all clients at once) | nothing |
-| Roll back a shell | install the previous installer (kept with its SHA-256) | reinstall |
+| Roll back a shell | `push-desktop.sh prod --rollback` (previous `latest.json`, for apps not yet updated); apps already updated get a fixed higher version (shells never downgrade) | nothing |
 
 Rule of thumb: if the change is in `src/`, it reaches every platform with a web deploy; if it is in a shell folder
 (`src-tauri/`, later `mobile-shell/`), it needs new binaries.
@@ -40,14 +40,16 @@ Rule of thumb: if the change is in `src/`, it reaches every platform with a web 
 - **Not an open browser.** Navigation is allowed to exactly `https://<host>` (and the shell's own start page). Any other
   http(s) link opens in the system browser; other schemes are refused; new windows never open in-app.
 - **Native bridge scoped to one host.** Only pages from `https://<host>/*` may call native commands, and only the listed
-  ones. Windows today: `desktop_auth_listen`, `desktop_auth_cancel` (browser sign-in), `shell_info` (version), the native title-bar theme, opening the
-  system browser on `https://<host>/*`, the `desktop-auth` event. No file system, shell, or HTTP plugin. Each new command
+  ones. Windows today: `desktop_auth_listen`, `desktop_auth_cancel` (browser sign-in), `shell_info` (version), `shell_update_status`,
+  `shell_update_install` (no arguments: only a newer, signature-checked shell), the native title-bar theme, opening the
+  system browser on `https://<host>/*`, the `desktop-auth` and `shell-update` events. No file system, shell, or HTTP plugin. Each new command
   is reviewed as an attack surface for the hosted origin.
 - **Session never readable by script.** HttpOnly cookie in the webview's profile (Windows: WebView2 user data, encrypted
   at rest with DPAPI; macOS/iOS: WKWebsiteDataStore; Android: CookieManager storage in the app sandbox).
 - **OAuth in the system browser.** Google refuses embedded webviews; desktop uses RFC 8252 loopback + PKCE
-  (`/desktop-sign-in`, `POST /v1/auth/desktop/handoff|exchange`, gateway `docs/AUTH.md` §8), with a matching
-  confirmation code on both screens. No OAuth client secret is in any app.
+  (`/desktop-sign-in`, `POST /v1/auth/desktop/handoff|exchange`, gateway `docs/AUTH.md` §8): the user picks the account
+  on Google's page and returns to the app with no code or click (docs/DESKTOP.md has the security note). No OAuth client
+  secret is in any app.
 - **CSP stays the web's.** The edge sends it; the only addition for shells is the Tauri IPC channel (`ipc:`,
   `http://ipc.localhost`) in `connect-src`.
 - **Trust boundary = the host.** Whoever controls `<host>` controls the UI in every installed app (as on the web) plus the
