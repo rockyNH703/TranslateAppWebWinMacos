@@ -94,7 +94,7 @@ VERBA_FRONTEND_URL=https://verba.example.com npm run test:android              #
 ```
 
 `scripts/android-build.mjs` requires `VERBA_FRONTEND_URL` (https, lowercase host, no port or path), writes the
-git-ignored `www/` and `capacitor.config.json`, runs `cap sync android` and the Gradle wrapper with
+git-ignored `www/` and `capacitor.config.json` (`scripts/shell-inputs.mjs`, shared with iOS: docs/IOS.md), runs `cap sync android` and the Gradle wrapper with
 `-PverbaFrontendUrl=…` (BuildConfig field and the App Link host in the manifest), and copies
 `Verba_<version>_android.apk|.aab` (or `_android-debug.apk`) with `.sha256` files to `mobile-shell/dist/`.
 Changing the frontend host needs a new build **and** a matching `assetlinks.json` on that host.

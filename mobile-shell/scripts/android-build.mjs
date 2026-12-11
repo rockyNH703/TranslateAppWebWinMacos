@@ -6,9 +6,8 @@
  *   VERBA_FRONTEND_URL=https://verba.example.com npm run android:build -- --debug # debug APK (WebView inspectable)
  *   VERBA_FRONTEND_URL=https://verba.example.com npm test                        # the shell's unit tests
  *
- * Writes the git-ignored inputs, then runs Capacitor's sync and the Gradle wrapper:
- *   - www/: the "Can't reach Verba" page, copied from the desktop shell (src-tauri/shell), with config.js (its address);
- *   - capacitor.config.json: server.url = the frontend, Capacitor's cookie and HTTP plugins off.
+ * Writes the git-ignored inputs (scripts/shell-inputs.mjs: www/ and capacitor.config.json, shared with iOS), then runs
+ * Capacitor's sync and the Gradle wrapper.
  * Release signing: the key in %USERPROFILE%\.verba\android (verba-release.jks, its password DPAPI-protected for this
  * Windows user), or VERBA_ANDROID_KEYSTORE + VERBA_ANDROID_KEYSTORE_PASSWORD. Outputs go to dist/ with SHA-256 files.
  * Needs JDK 21 (Capacitor 9) in JAVA_HOME and the Android SDK in ANDROID_HOME.
@@ -19,11 +18,9 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { frontendOrigin, SHELL, writeInputs } from "./shell-inputs.mjs";
 
-const SHELL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ANDROID = path.join(SHELL, "android");
-const WEB_ROOT = path.resolve(SHELL, "..");
-const ERROR_PAGE_FILES = ["index.html", "loader.css", "loader.js"];
 const MIN_JAVA = 21;
 
 const args = process.argv.slice(2);
@@ -32,36 +29,6 @@ const mode = args.includes("--test") ? "test" : args.includes("--debug") ? "debu
 function fail(message) {
   console.error(`android-build: ${message}`);
   process.exit(1);
-}
-
-/** The frontend's origin: https, a lowercase host name, no port, path, query or user info. */
-export function frontendOrigin(raw) {
-  let url;
-  try {
-    url = new URL(raw);
-  } catch {
-    return null;
-  }
-  const origin = url.origin;
-  return /^https:\/\/[a-z0-9.-]+$/.test(origin) && raw.replace(/\/$/, "") === origin ? origin : null;
-}
-
-export function writeInputs(origin) {
-  const www = path.join(SHELL, "www");
-  mkdirSync(www, { recursive: true });
-  for (const file of ERROR_PAGE_FILES) copyFileSync(path.join(WEB_ROOT, "src-tauri", "shell", file), path.join(www, file));
-  writeFileSync(path.join(www, "config.js"), `window.VERBA_FRONTEND_URL = ${JSON.stringify(origin)};\n`);
-  const config = {
-    appId: "com.verba.translator",
-    appName: "Verba",
-    webDir: "www",
-    server: { url: origin, cleartext: false },
-    // Service-worker requests go through the WebView like any other (not Capacitor's local server).
-    android: { allowMixedContent: false, resolveServiceWorkerRequests: false },
-    // Page script must never read the HttpOnly session cookie (CapacitorCookies) or send native HTTP (CapacitorHttp).
-    plugins: { CapacitorCookies: { disabled: true }, CapacitorHttp: { disabled: true } },
-  };
-  writeFileSync(path.join(SHELL, "capacitor.config.json"), `${JSON.stringify(config, null, 2)}\n`);
 }
 
 function run(command, commandArgs, options = {}) {

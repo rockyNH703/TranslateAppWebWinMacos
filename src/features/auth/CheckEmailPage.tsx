@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { AUTH_LINK, AuthLayout, FormAlert, StatusNote } from "@/features/auth/AuthLayout";
 import { authErrorMessage } from "@/features/auth/authMessages";
 import { useSessionStore } from "@/features/auth/sessionStore";
-import { isAndroidApp, isDesktop } from "@/platform/platform";
+import { isDesktop, isMobileApp } from "@/platform/platform";
 
 /** One confirmation email a minute: the server rate-limits sends anyway, and the link needs time to arrive. */
 const RESEND_COOLDOWN_MS = 60_000;
@@ -81,8 +81,8 @@ export default function CheckEmailPage() {
     </>
   );
 
-  // Desktop and Android apps: the emailed link opens (and signs in) in the browser, so the app asks to sign in here afterwards.
-  const desktop = isDesktop() || isAndroidApp();
+  // Desktop and mobile apps: the emailed link opens (and signs in) in the browser, so the app asks to sign in here afterwards.
+  const desktop = isDesktop() || isMobileApp();
   const signInHere = desktop && (
     <Button asChild variant="brand" size="lg">
       <Link href="/sign-in">Sign in</Link>

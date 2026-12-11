@@ -442,7 +442,8 @@ export function createMockAuthService({
       await wait();
       requireSession();
       const query = new URLSearchParams({ code: randomText(32, BASE32), state: request.state });
-      return "port" in request ? `http://127.0.0.1:${request.port}/callback?${query}` : `${window.location.origin}/app/android-callback?${query}`;
+      if ("port" in request) return `http://127.0.0.1:${request.port}/callback?${query}`;
+      return `${window.location.origin}/app/${request.target}-callback?${query}`;
     },
     async demoVerifyEmail(email) {
       await wait();

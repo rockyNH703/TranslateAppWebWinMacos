@@ -47,7 +47,7 @@ function parseAccounts(data: unknown): LinkedAccount[] {
   });
 }
 
-/** The app's callback address (loopback or Android App Link); the /desktop-sign-in page checks it before following it. */
+/** The app's callback address (loopback, Android App Link or iOS callback); the /desktop-sign-in page checks it before following it. */
 function parseRedirect(data: unknown): string {
   if (!isRecord(data) || typeof data.redirect !== "string") throw new Error("not a redirect");
   return data.redirect;

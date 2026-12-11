@@ -9,6 +9,10 @@ import { capacitorBridge, isDesktop } from "@/platform/platform";
 export const MIN_DESKTOP_SHELL_VERSION = "0.2.0";
 /** The same for the Android shell (mobile-shell/, VerbaShell.info version). Android shells update through app distribution. */
 export const MIN_ANDROID_SHELL_VERSION = "0.1.0";
+/** The same for the iOS shell (mobile-shell/ios, VerbaShell.info version), updated through the App Store / TestFlight. */
+export const MIN_IOS_SHELL_VERSION = "0.1.0";
+
+const MIN_MOBILE_SHELL_VERSION: Record<string, string> = { android: MIN_ANDROID_SHELL_VERSION, ios: MIN_IOS_SHELL_VERSION };
 
 export type ShellStatus = "web" | "current" | "outdated";
 
@@ -29,12 +33,13 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** "web" in a browser; in the desktop or Android app, whether its shell is new enough (no version answer: too old). */
+/** "web" in a browser; in the desktop, Android or iOS app, whether its shell is new enough (no version answer: too old). */
 export async function shellStatus(): Promise<ShellStatus> {
-  const android = capacitorBridge();
-  if (android?.getPlatform() === "android") {
-    const info: unknown = await android.nativePromise("VerbaShell", "info", {}).catch(() => null);
-    return isRecord(info) && typeof info.version === "string" && compareVersions(info.version, MIN_ANDROID_SHELL_VERSION) >= 0 ? "current" : "outdated";
+  const mobile = capacitorBridge();
+  const minimum = mobile && Object.hasOwn(MIN_MOBILE_SHELL_VERSION, mobile.getPlatform()) ? MIN_MOBILE_SHELL_VERSION[mobile.getPlatform()] : null;
+  if (mobile && minimum) {
+    const info: unknown = await mobile.nativePromise("VerbaShell", "info", {}).catch(() => null);
+    return isRecord(info) && typeof info.version === "string" && compareVersions(info.version, minimum) >= 0 ? "current" : "outdated";
   }
   if (!isDesktop()) return "web";
   try {

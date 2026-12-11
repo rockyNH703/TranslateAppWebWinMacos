@@ -2,17 +2,21 @@
   "name": "verba-android-shell",
   "private": true,
   "version": "0.1.0",
-  "description": "Verba for Android: a thin Capacitor shell around the hosted Verba web app (docs/ANDROID.md).",
+  "description": "Verba for Android and iOS: a thin Capacitor shell around the hosted Verba web app (docs/ANDROID.md, docs/IOS.md).",
   "type": "module",
   "dependencies": {
     "@capacitor/android": "9.1.1",
-    "@capacitor/core": "9.1.1"
+    "@capacitor/core": "9.1.1",
+    "@capacitor/ios": "9.1.1"
   },
   "devDependencies": {
     "@capacitor/cli": "9.1.1"
   },
   "scripts": {
     "android:build": "node scripts/android-build.mjs",
+    "ios:sync": "node scripts/ios-build.mjs",
+    "ios:test": "node scripts/ios-build.mjs --test",
+    "ios:archive": "node scripts/ios-build.mjs --archive",
     "test": "node --test scripts/*.test.mjs",
     "test:android": "node scripts/android-build.mjs --test"
   }

@@ -1,9 +1,10 @@
 # Verba clients: one hosted web app, thin native shells
 
 Status 2026-12-11: Web live; **Windows shell implemented** (this document's reference implementation); **Android shell
-implemented** (`mobile-shell/`, [ANDROID.md](ANDROID.md); not yet built into an APK: needs JDK 21); **macOS shell
-implemented** (same Tauri shell, [MACOS.md](MACOS.md); not yet built, signed or run: needs a Mac); iOS documented here,
-not built. Owner direction 2026-12-10: the hosted React app is the single source of UI and
+implemented** (`mobile-shell/`, [ANDROID.md](ANDROID.md)); **macOS shell
+implemented** (same Tauri shell, [MACOS.md](MACOS.md); not yet built, signed or run: needs a Mac); **iOS shell code
+complete** in the Android project (`mobile-shell/ios`, [IOS.md](IOS.md); not compiled yet: needs a Mac). Owner
+direction 2026-12-10: the hosted React app is the single source of UI and
 features; each platform is a thin, locked-down wrapper around it.
 
 ## 1. The model
@@ -12,8 +13,8 @@ features; each platform is a thin, locked-down wrapper around it.
             https://<host>/          (edge: nginx; one origin for UI, /v1/auth, /v1 gateway, /v1/asr/realtime)
                  │
    ┌─────────────┼──────────────────┬──────────────────────┐
- browser     Windows shell       macOS shell            Android shell          iOS shell (later)
-             Tauri 2 + WebView2   Tauri 2 + WKWebView    Capacitor 9 + WebView  Capacitor + WKWebView
+ browser     Windows shell       macOS shell            Android shell          iOS shell
+             Tauri 2 + WebView2   Tauri 2 + WKWebView    Capacitor 9 + WebView  Capacitor 9 + WKWebView
 ```
 
 - **UI and features**: the React app in this repo, built and deployed by the gateway deploy kit (`push.sh`). Every client
@@ -52,7 +53,9 @@ Rule of thumb: if the change is in `src/`, it reaches every platform with a web 
   (`/desktop-sign-in`, `POST /v1/auth/desktop/handoff|exchange`, gateway `docs/AUTH.md` §8): the user picks the account
   on Google's page and returns to the app with no code or click (docs/DESKTOP.md has the security note). Android uses
   the same hand-off in a Chrome Auth Tab and returns through a verified App Link (`target: "android"`,
-  `/app/android-callback`, `/.well-known/assetlinks.json`; docs/ANDROID.md). No OAuth client secret is in any app.
+  `/app/android-callback`, `/.well-known/assetlinks.json`; docs/ANDROID.md); iOS in an `ASWebAuthenticationSession`
+  whose https callback is `/app/ios-callback` (`target: "ios"`, `/.well-known/apple-app-site-association`; docs/IOS.md).
+  No OAuth client secret is in any app.
 - **CSP stays the web's.** The edge sends it; the only addition for shells is the Tauri IPC channel (`ipc:`,
   `http://ipc.localhost`) in `connect-src`.
 - **Trust boundary = the host.** Whoever controls `<host>` controls the UI in every installed app (as on the web) plus the
@@ -97,13 +100,17 @@ own storage (IndexedDB) first, and only move behind a native command if the plat
 review, build and device test plan in [ANDROID.md](ANDROID.md)). What differs from the first plan: the navigation guard
 and the error page are a native `WebViewClient` (Capacitor's `allowNavigation` / `errorPath` can't return to the failed
 page or refuse other schemes), and there is one small native plugin (`VerbaShell`) instead of the App / Browser plugins.
+**iOS** is the same project's `ios/` platform (shared config, error page and build inputs; Swift guard in front of
+Capacitor's web view delegate, the same `VerbaShell` plugin, policy rules in a unit-tested Swift package; build, AASA
+and test plan in [IOS.md](IOS.md)); it waits for a Mac, the Team ID and the AASA deployment.
 
 1. **Sign-in with Google**: Google blocks webviews here too. Android: the same hand-off in a Chrome Auth Tab (Custom
    Tab fallback), returning through the verified App Link `https://<host>/app/android-callback` (`/desktop/handoff`
-   accepts `target: "android"` since 2026-12-11). iOS later: `ASWebAuthenticationSession` with a universal link the
-   same way (another `target`).
-2. **Native bridge**: Android has `VerbaShell.info` and `VerbaShell.signIn` only; Capacitor's cookie and HTTP plugins
-   are disabled. Session stays the HttpOnly cookie (no secure-storage plugin; the Keystore evaluation is in ANDROID.md).
+   accepts `target: "android"` since 2026-12-11). iOS: `ASWebAuthenticationSession` with the https callback
+   `https://<host>/app/ios-callback` (iOS 17.4+; `target: "ios"`, gateway branch `ios-handoff`), allowed by the
+   `webcredentials` entry of the AASA file.
+2. **Native bridge**: Android and iOS have `VerbaShell.info` and `VerbaShell.signIn` only; Capacitor's cookie and HTTP
+   plugins are disabled and its live-update `WebView` plugin is replaced by an empty one. Session stays the HttpOnly cookie (no secure-storage plugin; the Keystore evaluation is in ANDROID.md).
 3. **Store policies to settle first** (owner decisions):
    - Capacitor's docs mark `server.url` as not intended for production; app stores may reject a "website in a wrapper"
      (Apple guideline 4.2 minimum functionality). The usual production pattern is to bundle the web build in the app

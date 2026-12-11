@@ -56,7 +56,7 @@ describe("Android sign-in link", () => {
     expect(desktopHandoffFrom(QUERY)).toEqual({ target: "android", challenge: CHALLENGE, state: STATE });
     expect(desktopHandoffFrom(`${QUERY}&provider=google`)).toEqual({ target: "android", challenge: CHALLENGE, state: STATE, provider: "google" });
     expect(desktopHandoffFrom(`${QUERY}&port=49152`)).toBeNull();
-    expect(desktopHandoffFrom(`?target=ios&challenge=${CHALLENGE}&state=${STATE}`)).toBeNull();
+    expect(desktopHandoffFrom(`?target=windows&challenge=${CHALLENGE}&state=${STATE}`)).toBeNull();
     expect(desktopHandoffFrom(`?target=android&challenge=${CHALLENGE.slice(1)}&state=${STATE}`)).toBeNull();
   });
 

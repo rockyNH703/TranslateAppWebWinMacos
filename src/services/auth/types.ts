@@ -50,9 +50,10 @@ export interface LinkedAccount {
 
 /**
  * What /desktop-sign-in hands to the auth service: the app's PKCE challenge and state, and where the code goes: the
- * desktop app's loopback port, or the Android app's App Link on this host (`target: "android"`).
+ * desktop app's loopback port, or the mobile app's return on this host (`target: "android"`: its App Link,
+ * `target: "ios"`: its ASWebAuthenticationSession callback).
  */
-export type DesktopHandoffRequest = { challenge: string; state: string } & ({ port: number } | { target: "android" });
+export type DesktopHandoffRequest = { challenge: string; state: string } & ({ port: number } | { target: "android" | "ios" });
 
 /** The link the desktop app opens: the hand-off request, and the provider the user picked in the app (if any). */
 export type DesktopSignInLink = DesktopHandoffRequest & { provider?: SocialProvider };

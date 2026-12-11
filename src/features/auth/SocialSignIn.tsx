@@ -11,7 +11,7 @@ import { PROVIDER_NAMES, startSocialRedirect } from "@/features/auth/socialRedir
 import { useShellStatus } from "@/hooks/useShellStatus";
 import { waitForAndroidSignIn } from "@/platform/androidAuth";
 import { createPkce, waitForBrowserSignIn } from "@/platform/desktopAuth";
-import { isAndroidApp, isDesktop } from "@/platform/platform";
+import { isDesktop, isMobileApp } from "@/platform/platform";
 import type { SocialProvider } from "@/services/auth/types";
 import { AppError, toAppError } from "@/services/errors";
 
@@ -62,7 +62,7 @@ function browserMessage(failure: unknown): string | null {
 
 /**
  * "Continue with Google / Apple" above an "or" divider, only for the providers the auth service has set up (none: the
- * block is not rendered at all). Returns to the screen the user asked for (`?next`). In the desktop and Android apps the
+ * block is not rendered at all). Returns to the screen the user asked for (`?next`). In the desktop and mobile apps the
  * webview never visits the provider: sign-in happens in the browser and comes back on its own as a one-time code.
  */
 export function SocialSignIn() {
@@ -72,7 +72,7 @@ export function SocialSignIn() {
   const [error, setError] = useState<string | null>(null);
   // Asked once per page load; a failure simply shows no buttons (email sign-in still works).
   const providers = useQuery({ queryKey: PROVIDERS_KEY, queryFn: () => auth.getProviders(), staleTime: Infinity, retry: false });
-  const viaBrowser = (isDesktop() || isAndroidApp()) && auth.exchangeDesktopCode !== undefined;
+  const viaBrowser = (isDesktop() || isMobileApp()) && auth.exchangeDesktopCode !== undefined;
   const shell = useShellStatus();
   const [listenerMissing, setListenerMissing] = useState(false);
   const needsUpdate = viaBrowser && (listenerMissing || shell === "outdated");
@@ -86,7 +86,8 @@ export function SocialSignIn() {
     browser.current = controller;
     try {
       const pkce = await createPkce();
-      const code = await (isAndroidApp() ? waitForAndroidSignIn : waitForBrowserSignIn)(pkce, controller.signal, provider);
+      // Android and iOS: the same VerbaShell.signIn call (each shell opens its own system browser sheet).
+      const code = await (isMobileApp() ? waitForAndroidSignIn : waitForBrowserSignIn)(pkce, controller.signal, provider);
       await auth.exchangeDesktopCode?.(code, pkce.verifier);
       const user = await auth.getSession();
       if (!user) throw new AppError("permission-denied", "No session after sign-in.", { code: "SESSION_NOT_STORED" });

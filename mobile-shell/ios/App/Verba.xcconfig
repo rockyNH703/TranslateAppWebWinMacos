@@ -1,0 +1,7 @@
+// Verba for iOS build settings (docs/IOS.md), the base of the App target's Debug and Release configurations.
+// scripts/ios-build.mjs writes Verba.local.xcconfig (git-ignored) next to this file with the frontend's host (the
+// Associated Domains applinks: and webcredentials: entries) and the Apple team; the "Check Verba configuration" build
+// phase stops a build without them.
+VERBA_HOST =
+DEVELOPMENT_TEAM =
+#include? "Verba.local.xcconfig"

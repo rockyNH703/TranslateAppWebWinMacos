@@ -5,6 +5,8 @@ import type { DesktopHandoffRequest, DesktopSignInLink } from "@/services/auth/t
 export const DESKTOP_SIGN_IN_PATH = "/desktop-sign-in";
 /** The Android app's App Link (auth service: /desktop/handoff with target "android"); the shell claims exactly this path. */
 export const ANDROID_CALLBACK_PATH = "/app/android-callback";
+/** The iOS app's sign-in return (target "ios"): its ASWebAuthenticationSession completes on exactly this https path. */
+export const IOS_CALLBACK_PATH = "/app/ios-callback";
 /** The Android shell's application id (mobile-shell/android); the fallback page opens only this app. */
 export const ANDROID_PACKAGE = "com.verba.translator";
 
@@ -16,7 +18,7 @@ const MIN_PORT = 1024;
 const MAX_PORT = 65535;
 
 /**
- * The link's port (desktop) or `target=android`, its challenge and state (and `provider=google`, if given), or null
+ * The link's port (desktop) or `target=android|ios`, its challenge and state (and `provider=google`, if given), or null
  * when any of them breaks the rules.
  */
 export function desktopHandoffFrom(search: string): DesktopSignInLink | null {
@@ -27,7 +29,8 @@ export function desktopHandoffFrom(search: string): DesktopSignInLink | null {
   if (!CHALLENGE.test(challenge) || !STATE.test(state)) return null;
   const provider = params.get("provider") === "google" ? { provider: "google" as const } : {};
   if (params.has("target")) {
-    return params.get("target") === "android" && !params.has("port") ? { target: "android", challenge, state, ...provider } : null;
+    const target = params.get("target");
+    return (target === "android" || target === "ios") && !params.has("port") ? { target, challenge, state, ...provider } : null;
   }
   if (!PORT.test(port)) return null;
   const number = Number(port);
@@ -93,9 +96,10 @@ export function isDesktopSignInNext(next: string): boolean {
   return next === DESKTOP_SIGN_IN_PATH || next.startsWith(`${DESKTOP_SIGN_IN_PATH}?`);
 }
 
-/** Only the app's own callback (its loopback port, or the Android App Link here), never another address the server might answer with. */
+/** Only the app's own callback (its loopback port, or the mobile app's path here), never another address the server might answer with. */
 export function isDesktopCallback(address: string, request: DesktopHandoffRequest): boolean {
-  const callback = "port" in request ? `http://127.0.0.1:${request.port}/callback` : `${window.location.origin}${ANDROID_CALLBACK_PATH}`;
+  const mobilePath = "target" in request && request.target === "ios" ? IOS_CALLBACK_PATH : ANDROID_CALLBACK_PATH;
+  const callback = "port" in request ? `http://127.0.0.1:${request.port}/callback` : `${window.location.origin}${mobilePath}`;
   return address.startsWith(`${callback}?`);
 }
 

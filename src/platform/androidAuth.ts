@@ -10,6 +10,8 @@ import { AppError } from "@/services/errors";
  * opens `<host>/desktop-sign-in?target=android&challenge&state[&provider]` in a Chrome Auth Tab (a Custom Tab where
  * Auth Tab is missing), waits for `<host>/app/android-callback?code&state`, checks the state and answers with the code.
  * The verifier never leaves this page: only this webview can trade the code (same origin, the cookie is set here).
+ * The iOS shell (mobile-shell/ios, VerbaShellPlugin.swift) answers the same call: it opens `target=ios` in an
+ * ASWebAuthenticationSession whose https callback is `<host>/app/ios-callback`.
  */
 const CODE = /^[A-Za-z0-9_-]{43}$/;
 

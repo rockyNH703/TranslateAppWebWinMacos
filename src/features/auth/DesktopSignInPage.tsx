@@ -35,7 +35,8 @@ const FINISHED: Partial<Record<Step, string>> = {
  * from another site) hands nothing over without clicking Continue. A link with `provider=google` can be sent by anyone,
  * but Google always asks the user to pick the account (the auth service sets prompt=select_account), so it never
  * completes without the user acting in the browser; the code still goes only to this PC's loopback address (Android:
- * this site's App Link, which Android opens only in the Verba app), and is useless without the app's verifier.
+ * this site's App Link, which Android opens only in the Verba app; iOS: this site's /app/ios-callback, which only the
+ * app's own sign-in window intercepts), and is useless without the app's verifier.
  */
 export default function DesktopSignInPage() {
   const { auth } = useServices();
