@@ -91,6 +91,9 @@ pub(crate) fn open_main_window(app: &App) -> Result<(), Box<dyn std::error::Erro
             NewWindowResponse::Deny
         })
         .build()?;
+    if let Err(error) = keep_on_screen(&window) {
+        eprintln!("Verba couldn't fit its window to the screen: {error}");
+    }
     #[cfg(windows)]
     if let Some(frontend) = frontend {
         show_own_page_on_load_failure(&window, frontend)?;
@@ -98,6 +101,53 @@ pub(crate) fn open_main_window(app: &App) -> Result<(), Box<dyn std::error::Erro
     #[cfg(not(windows))]
     let _ = (window, frontend);
     Ok(())
+}
+
+/// A screen rectangle in physical pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Rect {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+}
+
+/// Where the window must go to lie inside `area` (the screen's work area), or None when it already does. A size from a
+/// lower display scaling, or the default 1200 × 800 on a small screen at 150 %, would otherwise put the title bar or
+/// the bottom edge out of reach.
+pub(crate) fn fit_within(area: Rect, window: Rect) -> Option<Rect> {
+    let width = window.width.min(area.width);
+    let height = window.height.min(area.height);
+    let span = |start: i32, size: u32| i64::from(start) + i64::from(size);
+    // Slide the (possibly smaller) window into the area, preferring its current position.
+    let place = |at: i32, size: u32, start: i32, room: u32| {
+        let latest = span(start, room) - i64::from(size);
+        i32::try_from(i64::from(at).clamp(i64::from(start), latest)).unwrap_or(start)
+    };
+    let fitted = Rect {
+        x: place(window.x, width, area.x, area.width),
+        y: place(window.y, height, area.y, area.height),
+        width,
+        height,
+    };
+    (fitted != window).then_some(fitted)
+}
+
+/// Shrinks and moves the window into its screen's work area when it doesn't fit (never when maximised).
+fn keep_on_screen(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    let Some(monitor) = window.current_monitor()? else { return Ok(()) };
+    if window.is_maximized()? || window.is_fullscreen()? {
+        return Ok(());
+    }
+    let area = monitor.work_area();
+    let (outer, inner, at) = (window.outer_size()?, window.inner_size()?, window.outer_position()?);
+    let current = Rect { x: at.x, y: at.y, width: outer.width, height: outer.height };
+    let work = Rect { x: area.position.x, y: area.position.y, width: area.size.width, height: area.size.height };
+    let Some(fitted) = fit_within(work, current) else { return Ok(()) };
+    // set_size is the inner size: take the frame (title bar, borders) off what fits.
+    let (frame_width, frame_height) = (outer.width.saturating_sub(inner.width), outer.height.saturating_sub(inner.height));
+    window.set_size(tauri::PhysicalSize::new(fitted.width - frame_width, fitted.height - frame_height))?;
+    window.set_position(tauri::PhysicalPosition::new(fitted.x, fitted.y))
 }
 
 /// True when a page of the web app did not load: no network, DNS, TLS, the tunnel or the server down (HTTP 5xx).
@@ -253,6 +303,30 @@ mod tests {
     fn without_a_frontend_only_the_loader_stays() {
         assert_eq!(classify(&url("http://tauri.localhost/"), None, false), Navigation::Allow);
         assert_eq!(classify(&url("https://verba.example/"), None, false), Navigation::External);
+    }
+
+    const SCREEN_150: Rect = Rect { x: 0, y: 0, width: 1920, height: 1032 }; // 1920 × 1080 minus the taskbar
+
+    #[test]
+    fn leaves_a_window_that_fits_alone() {
+        assert_eq!(fit_within(SCREEN_150, Rect { x: 100, y: 20, width: 1500, height: 1000 }), None);
+        assert_eq!(fit_within(SCREEN_150, SCREEN_150), None);
+    }
+
+    #[test]
+    fn shrinks_a_window_taller_than_the_screen_and_keeps_its_title_bar_on_screen() {
+        // The default 1200 × 800 at 150 %: 1800 × 1200 physical, centred.
+        let fitted = fit_within(SCREEN_150, Rect { x: 60, y: -84, width: 1800, height: 1200 });
+        assert_eq!(fitted, Some(Rect { x: 60, y: 0, width: 1800, height: 1032 }));
+    }
+
+    #[test]
+    fn slides_a_window_hanging_off_an_edge_back_in() {
+        assert_eq!(fit_within(SCREEN_150, Rect { x: 1500, y: 700, width: 800, height: 600 }), Some(Rect { x: 1120, y: 432, width: 800, height: 600 }));
+        assert_eq!(fit_within(SCREEN_150, Rect { x: -300, y: 10, width: 800, height: 600 }), Some(Rect { x: 0, y: 10, width: 800, height: 600 }));
+        // A second screen to the left (negative coordinates) is a valid work area too.
+        let left = Rect { x: -1280, y: 0, width: 1280, height: 984 };
+        assert_eq!(fit_within(left, Rect { x: -1300, y: 0, width: 1500, height: 900 }), Some(Rect { x: -1280, y: 0, width: 1280, height: 900 }));
     }
 
     #[test]
