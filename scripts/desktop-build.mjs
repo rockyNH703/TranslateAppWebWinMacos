@@ -11,20 +11,28 @@
  *                                capability that lets that origin call the shell, and the origin the Rust navigation
  *                                guard keeps in the window (plugins.verba-shell.frontendUrl)
  *                                (plus the update channel and its public key, src-tauri/updater-key.pub)
- * A release build then copies the Windows installer to release/windows/ with its SHA-256, and writes the update
- * channel files (release/windows/channel/: latest.json, the installer and its signature) for deploy/vm/push-desktop.sh
- * in the gateway repo.
+ * A release build then copies the installer to release/<windows|macos>/ with its SHA-256, and writes the update
+ * channel files (release/<os>/channel/<target>/: latest.json, the update bundle and its signature) for
+ * deploy/vm/push-desktop.sh in the gateway repo.
  *
- * Release signing, both kept outside the repo:
- *   Updates (required): TAURI_SIGNING_PRIVATE_KEY (+ _PASSWORD); when unset on Windows, read from
- *     %USERPROFILE%\.verba\updater (verba-updater.key, its password DPAPI-protected for this Windows user).
+ * macOS (docs/MACOS.md): builds a universal .app and .dmg (Apple silicon and Intel; another --target builds just one),
+ * and one channel per architecture (darwin-aarch64, darwin-x86_64) with the same signed .app.tar.gz.
+ *
+ * Release signing, all kept outside the repo:
+ *   Updates (required): TAURI_SIGNING_PRIVATE_KEY (+ _PASSWORD); when unset, read from ~/.verba/updater/verba-updater.key
+ *     with its password DPAPI-protected for this Windows user (Windows) or in the login Keychain, service
+ *     "verba-updater" (macOS).
  *   Windows code signing (Authenticode, optional until a certificate exists): VERBA_WINDOWS_CERT_THUMBPRINT (a code
  *     signing certificate in the user's store) or VERBA_WINDOWS_SIGN_COMMAND (e.g. Azure Trusted Signing); a release
  *     whose signature then isn't valid fails, unless VERBA_ALLOW_UNTRUSTED_SIGNATURE=1 (a test certificate).
+ *   macOS (optional until a Developer ID exists): APPLE_SIGNING_IDENTITY (a "Developer ID Application" certificate in
+ *     the keychain, or with APPLE_CERTIFICATE + _PASSWORD), notarized with APPLE_API_KEY + APPLE_API_ISSUER +
+ *     APPLE_API_KEY_PATH or APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID. A signed build without notarization fails unless
+ *     VERBA_SKIP_NOTARIZATION=1; the app, its update bundle and the .dmg are then checked with codesign, stapler, spctl.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -35,9 +43,24 @@ const DEV_FRONTEND = "http://localhost:5173";
 const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
 const UPDATE_TARGET = "windows-x86_64";
 const TIMESTAMP_URL = "http://timestamp.digicert.com";
+const KEYCHAIN_SERVICE = "verba-updater";
+/** macOS build target -> the update channels (`{{target}}-{{arch}}`) its .app serves. */
+const MAC_TARGETS = {
+  "universal-apple-darwin": ["darwin-aarch64", "darwin-x86_64"],
+  "aarch64-apple-darwin": ["darwin-aarch64"],
+  "x86_64-apple-darwin": ["darwin-x86_64"],
+};
 
 const dev = process.argv.includes("--dev");
-const passThrough = process.argv.slice(2).filter((arg) => arg !== "--dev");
+const mac = process.platform === "darwin";
+const userArgs = process.argv.slice(2).filter((arg) => arg !== "--dev");
+const hasArg = (...names) => userArgs.some((arg) => names.some((name) => arg === name || arg.startsWith(`${name}=`)));
+// macOS release: a universal app and dmg unless the command line says otherwise.
+const passThrough = [
+  ...userArgs,
+  ...(mac && !dev && !hasArg("--target", "-t") ? ["--target", "universal-apple-darwin"] : []),
+  ...(mac && !dev && !hasArg("--bundles", "-b") ? ["--bundles", "app,dmg"] : []),
+];
 
 function fail(message) {
   console.error(`desktop-build: ${message}`);
@@ -125,23 +148,33 @@ function windowsSigning() {
 }
 const codeSigned = () => Boolean(process.env.VERBA_WINDOWS_CERT_THUMBPRINT?.trim() || process.env.VERBA_WINDOWS_SIGN_COMMAND?.trim());
 
-/** The update signing key for the bundler: from the environment, else this Windows user's key folder. */
+/** The update signing key for the bundler: from the environment, else this user's key folder. */
 function updaterKeyEnv() {
   if (process.env.TAURI_SIGNING_PRIVATE_KEY) return {};
   const dir = process.env.VERBA_UPDATER_KEY_DIR || path.join(os.homedir(), ".verba", "updater");
   const key = path.join(dir, "verba-updater.key");
-  const password = path.join(dir, "verba-updater.key.password.dpapi");
-  if (process.platform !== "win32" || !existsSync(key) || !existsSync(password)) {
-    fail("no update signing key: set TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD), or keep it in " + dir);
-  }
-  // DPAPI (CurrentUser): only this Windows user on this PC can read the password back.
+  if (!existsSync(key)) fail("no update signing key: set TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD), or keep it in " + dir);
+  const password = process.platform === "win32" ? dpapiPassword(dir) : mac ? keychainPassword() : "";
+  if (!password) fail("couldn't read the update signing key's password");
+  return { TAURI_SIGNING_PRIVATE_KEY: readFileSync(key, "utf8").trim(), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: password };
+}
+
+/** Windows: the password, DPAPI-protected (CurrentUser): only this Windows user on this PC can read it back. */
+function dpapiPassword(dir) {
+  const file = path.join(dir, "verba-updater.key.password.dpapi");
+  if (!existsSync(file)) return "";
   const read = `$s = Get-Content -LiteralPath $env:VERBA_KEY_PASSWORD | ConvertTo-SecureString; [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))`;
   const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", read], {
-    env: { ...process.env, VERBA_KEY_PASSWORD: password },
+    env: { ...process.env, VERBA_KEY_PASSWORD: file },
     encoding: "utf8",
   });
-  if (result.status !== 0 || !result.stdout.trim()) fail("couldn't read the update signing key's password");
-  return { TAURI_SIGNING_PRIVATE_KEY: readFileSync(key, "utf8").trim(), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: result.stdout.trim() };
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
+/** macOS: the password from the login Keychain (macOS asks the user to allow access). */
+function keychainPassword() {
+  const result = spawnSync("security", ["find-generic-password", "-s", KEYCHAIN_SERVICE, "-w"], { encoding: "utf8" });
+  return result.status === 0 ? result.stdout.trim() : "";
 }
 
 function runTauri(command, extraEnv = {}) {
@@ -181,15 +214,27 @@ function publishWindowsInstaller(version) {
   if (codeSigned() && signed.status !== "Valid" && process.env.VERBA_ALLOW_UNTRUSTED_SIGNATURE !== "1") {
     fail(`the installer's code signature is ${signed.status}, not Valid`);
   }
-  const target = path.join(ROOT, "release", "windows");
+  publishCopy(built, "windows");
+  writeChannel("windows", UPDATE_TARGET, version, built);
+  console.log(`desktop-build: update channel files in release/windows/channel/ (publish with deploy/vm/push-desktop.sh)`);
+}
+
+/** release/<os>/<file> with <file>.sha256 (sha256sum format). */
+function publishCopy(built, osDir) {
+  const name = path.basename(built);
+  const target = path.join(ROOT, "release", osDir);
   mkdirSync(target, { recursive: true });
   copyFileSync(built, path.join(target, name));
   const digest = createHash("sha256").update(readFileSync(built)).digest("hex");
   writeFileSync(path.join(target, `${name}.sha256`), `${digest}  ${name}\n`);
-  console.log(`desktop-build: release/windows/${name}\n  SHA-256 ${digest}`);
+  console.log(`desktop-build: release/${osDir}/${name}\n  SHA-256 ${digest}`);
+}
 
+/** One update channel: release/<os>/channel/<target>/{latest.json, <version>/<file>, <version>/<file>.sig}. */
+function writeChannel(osDir, target, version, built) {
+  const name = path.basename(built);
   const signature = readFileSync(`${built}.sig`, "utf8").trim();
-  const channel = path.join(target, "channel", UPDATE_TARGET);
+  const channel = path.join(ROOT, "release", osDir, "channel", target);
   mkdirSync(path.join(channel, version), { recursive: true });
   copyFileSync(built, path.join(channel, version, name));
   writeFileSync(path.join(channel, version, `${name}.sig`), `${signature}\n`);
@@ -197,16 +242,97 @@ function publishWindowsInstaller(version) {
     version,
     notes: process.env.VERBA_RELEASE_NOTES?.trim() || `Verba ${version}`,
     pub_date: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
-    platforms: { [UPDATE_TARGET]: { signature, url: `${origin}/desktop/${UPDATE_TARGET}/${version}/${name}` } },
+    platforms: { [target]: { signature, url: `${origin}/desktop/${target}/${version}/${name}` } },
   };
   writeFileSync(path.join(channel, "latest.json"), `${JSON.stringify(latest, null, 2)}\n`);
-  console.log(`desktop-build: update channel files in release/windows/channel/ (publish with deploy/vm/push-desktop.sh)`);
+}
+
+/** Runs a macOS tool (codesign, xcrun, spctl, tar); its output goes to the console, a failure stops the release. */
+function macTool(command, args, what) {
+  const result = spawnSync(command, args, { stdio: "inherit" });
+  if (result.status !== 0) fail(`${what} failed (${command} ${args[0]})`);
+}
+
+/** xcrun notarytool's credentials (the ones Tauri notarizes the app with), or null when none are set. */
+function notaryAuth() {
+  const env = process.env;
+  if (env.APPLE_API_KEY || env.APPLE_API_ISSUER) {
+    if (!env.APPLE_API_KEY || !env.APPLE_API_ISSUER || !env.APPLE_API_KEY_PATH) fail("set APPLE_API_KEY, APPLE_API_ISSUER and APPLE_API_KEY_PATH together");
+    return ["--key", env.APPLE_API_KEY_PATH, "--key-id", env.APPLE_API_KEY, "--issuer", env.APPLE_API_ISSUER];
+  }
+  if (env.APPLE_ID || env.APPLE_PASSWORD || env.APPLE_TEAM_ID) {
+    if (!env.APPLE_ID || !env.APPLE_PASSWORD || !env.APPLE_TEAM_ID) fail("set APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID together");
+    if (env.APPLE_PASSWORD.startsWith("@")) fail("APPLE_PASSWORD must be the app-specific password itself (or use the APPLE_API_KEY variables)");
+    return ["--apple-id", env.APPLE_ID, "--password", env.APPLE_PASSWORD, "--team-id", env.APPLE_TEAM_ID];
+  }
+  return null;
+}
+
+/** macOS signing as set in the environment; checked before the (long) build starts. */
+function macSigning() {
+  const identity = process.env.APPLE_SIGNING_IDENTITY?.trim() || "";
+  const notary = notaryAuth();
+  if (!identity && (notary || process.env.APPLE_CERTIFICATE)) fail("set APPLE_SIGNING_IDENTITY (the Developer ID Application identity) to sign");
+  if (identity && !notary && process.env.VERBA_SKIP_NOTARIZATION !== "1") {
+    fail("a Developer ID app must be notarized: set the APPLE_API_KEY or APPLE_ID variables (VERBA_SKIP_NOTARIZATION=1 for a local test)");
+  }
+  if (!identity) console.warn("desktop-build: APPLE_SIGNING_IDENTITY is not set: the app is not signed, Gatekeeper blocks it on other Macs");
+  return { identity, notary };
+}
+
+/** The bundle folder of a macOS build: target/<triple>/release/bundle. */
+function macBundleDir() {
+  const at = userArgs.findIndex((arg) => arg === "--target" || arg === "-t");
+  const named = userArgs.find((arg) => arg.startsWith("--target=") || arg.startsWith("-t="))?.split("=")[1];
+  const triple = named || (at >= 0 ? userArgs[at + 1] : "universal-apple-darwin");
+  if (!MAC_TARGETS[triple]) fail(`unsupported macOS target ${triple} (one of ${Object.keys(MAC_TARGETS).join(", ")})`);
+  return { triple, dir: path.join(TAURI_DIR, "target", triple, "release", "bundle") };
+}
+
+/**
+ * Checks the signed (and notarized) app, signs, notarizes and staples the .dmg, then writes release/macos/<dmg> with
+ * its .sha256 and the update channels release/macos/channel/darwin-<arch>/ (the same .app.tar.gz for each).
+ */
+function publishMac(version, { identity, notary }) {
+  const { triple, dir } = macBundleDir();
+  const app = path.join(dir, "macos", "Verba.app");
+  const updateBundle = `${app}.tar.gz`;
+  const dmgDir = path.join(dir, "dmg");
+  const dmgName = existsSync(dmgDir) ? readdirSync(dmgDir).find((name) => name.startsWith(`Verba_${version}_`) && name.endsWith(".dmg")) : undefined;
+  if (!existsSync(app) || !existsSync(`${updateBundle}.sig`) || !dmgName) fail(`no Verba.app, its signed update bundle or the .dmg in ${dir}`);
+  const dmg = path.join(dmgDir, dmgName);
+  if (identity) {
+    macTool("codesign", ["--verify", "--deep", "--strict", "--verbose=2", app], "the app's code signature check");
+    if (spawnSync("codesign", ["--verify", dmg]).status !== 0) {
+      macTool("codesign", ["--sign", identity, "--timestamp", dmg], "signing the dmg");
+    }
+  }
+  if (notary) {
+    macTool("xcrun", ["stapler", "validate", app], "the app's notarization ticket check");
+    macTool("spctl", ["--assess", "--type", "execute", "--verbose=4", app], "Gatekeeper's check of the app");
+    // The update bundle is what installed apps put in place: it must hold the stapled app too.
+    const unpacked = mkdtempSync(path.join(os.tmpdir(), "verba-update-"));
+    try {
+      macTool("tar", ["-xzf", updateBundle, "-C", unpacked], "unpacking the update bundle");
+      macTool("xcrun", ["stapler", "validate", path.join(unpacked, "Verba.app")], "the update bundle's notarization ticket check");
+    } finally {
+      rmSync(unpacked, { recursive: true, force: true });
+    }
+    macTool("xcrun", ["notarytool", "submit", dmg, "--wait", ...notary], "notarizing the dmg");
+    macTool("xcrun", ["stapler", "staple", dmg], "stapling the dmg");
+    macTool("spctl", ["--assess", "--type", "open", "--context", "context:primary-signature", "--verbose=4", dmg], "Gatekeeper's check of the dmg");
+  }
+  publishCopy(dmg, "macos");
+  for (const target of MAC_TARGETS[triple]) writeChannel("macos", target, version, updateBundle);
+  console.log(`desktop-build: update channel files in release/macos/channel/ (${MAC_TARGETS[triple].join(", ")}; publish with deploy/vm/push-desktop.sh)`);
 }
 
 const raw = process.env.VERBA_FRONTEND_URL?.trim() || (dev ? DEV_FRONTEND : "");
 if (!raw) fail("set VERBA_FRONTEND_URL to the hosted Verba origin, e.g. https://verba.example.com");
 const origin = frontendOrigin(raw);
+const macSigned = mac && !dev ? macSigning() : null;
 const version = writeConfig(origin);
 console.log(`desktop-build: ${dev ? "dev" : "release"} shell for ${origin}`);
 runTauri(dev ? "dev" : "build", dev ? {} : updaterKeyEnv());
-if (!dev) publishWindowsInstaller(version);
+if (macSigned) publishMac(version, macSigned);
+else if (!dev) publishWindowsInstaller(version);
